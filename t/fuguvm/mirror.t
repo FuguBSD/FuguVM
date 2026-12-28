@@ -72,6 +72,16 @@ my $MIRROR_DIR = 'cdn.openbsd.org/pub/OpenBSD';
 	'key_path falls back to the share tree');
 }
 
+# The share tree holds the key of each supported release, and the
+# version alone selects the file
+for my $release ([ '7.9', '79' ], [ '8.0', '80' ]) {
+    my ($version, $short) = @$release;
+    my $mirror = _mirror(tempdir(CLEANUP => 1), version => $version);
+    like($mirror->key_path,
+	qr{share/fuguvm/signify/openbsd-$short-base\.pub$},
+	"key_path gives the shipped key of $version");
+}
+
 # An absent key is a diagnosed miss that names the file and each
 # directory. Version 9.9 has no key in any directory.
 {
