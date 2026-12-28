@@ -1471,32 +1471,37 @@ sub _serial_args ($self)
 }
 
 # $self->_wait_console_ready($port, $timeout):
-#	Poll the console TCP port until it accepts a connection. Thus
-#	the telnet of the installer attaches to a live console. QEMU
-#	binds the port at startup, before the guest boots. Thus the
-#	poll is quick when QEMU is healthy, and bounded when it is not.
+#	Wait until QEMU serves the console TCP port. Thus the telnet of
+#	the installer attaches to a live console. QEMU binds the port
+#	at startup, before the guest boots. Thus the wait is quick when
+#	QEMU is healthy, and bounded when it is not.
+#
+#	The probe holds one connection and reads the telnet greeting,
+#	which QEMU writes when it accepts a client. A connect alone
+#	proves less than that, and it harms: the listen queue of the
+#	console holds one connection. A probe that closes before QEMU
+#	accepts it stays in that queue, and the host then resets the
+#	telnet of the installer. After the greeting the queue is free.
 sub _wait_console_ready ( $self, $port, $timeout )
 {
+	require IO::Select;
 	require IO::Socket::INET;
 
+	my $sock;
 	my $ready = Fugu::Timeout::wait_until(
 		$timeout, 0.2,
 		sub {
-			my $sock = IO::Socket::INET->new(
-				PeerAddr => $self->connect_address,
-				PeerPort => $port,
-				Proto    => 'tcp',
-				Timeout  => 2,
-			);
-
-			# Only a socket with a peer is live: a timed
-			# connect can return a socket for a refused
-			# connection, as App::FuguVM::Autoinstall
-			# explains.
+			$sock //= $self->_console_socket($port);
 			if ( defined $sock ) {
-				my $live = defined $sock->connected;
-				$sock->close;
-				return 'ready' if $live;
+				my $greeted = _console_greets($sock);
+				return 'ready' if $greeted;
+
+				# An end of file is a connection that QEMU
+				# dropped. Take a new one at the next call.
+				if ( defined $greeted ) {
+					$sock->close;
+					undef $sock;
+				}
 			}
 
 			# Stop the wait early if QEMU already exited
@@ -1508,7 +1513,43 @@ sub _wait_console_ready ( $self, $port, $timeout )
 			return;
 		} );
 
+	$sock->close if defined $sock;
+
 	return defined $ready && $ready eq 'ready' ? 1 : 0;
+}
+
+# $self->_console_socket($port):
+#	Return a connection to the console port, or undef. Only a
+#	socket with a peer is a connection: a timed connect can return
+#	a socket for a refused connection, as App::FuguVM::Autoinstall
+#	explains.
+sub _console_socket ( $self, $port )
+{
+	my $sock = IO::Socket::INET->new(
+		PeerAddr => $self->connect_address,
+		PeerPort => $port,
+		Proto    => 'tcp',
+		Timeout  => 2,
+	) or return;
+
+	return $sock if defined $sock->connected;
+
+	$sock->close;
+
+	return;
+}
+
+# _console_greets($sock):
+#	Return 1 when the console wrote a byte, 0 at the end of file,
+#	and undef when nothing arrived yet. The wait is short, because
+#	the caller polls.
+sub _console_greets ($sock)
+{
+	return if !IO::Select->new($sock)->can_read(0.2);
+
+	my $read = sysread( $sock, my $byte, 1 );
+
+	return $read ? 1 : 0;
 }
 
 # $self->_dump_qemu_log($log_file):

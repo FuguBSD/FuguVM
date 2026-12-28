@@ -394,24 +394,49 @@ SKIP: {
 	ok($log->{warned}, 'and the tool warns about the file mode');
 }
 
-# The console wait takes a live port only. A timed connect can return
-# a socket for a refused connection, and the wait must not read that
-# socket as a console.
+# The console wait takes a console that greets only. QEMU writes the
+# telnet greeting when it accepts a client, and the listen queue of
+# the console holds one connection. A wait that takes a bare connect
+# leaves its probe in that queue, and the host then resets the telnet
+# of the installer.
 {
 	package StubPidState { sub get_vm_pid ($) { return } }
 
 	require IO::Socket::INET;
-	my $listener = IO::Socket::INET->new(
-	    LocalAddr => '127.0.0.1', LocalPort => 0,
-	    Proto => 'tcp', Listen => 1) or die "listen: $!";
-	my $port = $listener->sockport;
+	require POSIX;
+	my $listen = sub {
+		return IO::Socket::INET->new(
+		    LocalAddr => '127.0.0.1', LocalPort => 0,
+		    Proto => 'tcp', Listen => 1) // die "listen: $!";
+	};
 
 	my $vm = App::FuguVM::Guest->new(
 	    config => {}, state => bless({}, 'StubPidState'));
-	ok($vm->_wait_console_ready($port, 2),
-	    '_wait_console_ready takes a port that listens');
 
-	close $listener;
+	# QEMU before its main loop runs: the port listens, and nothing
+	# accepts
+	my $idle = $listen->();
+	ok(!$vm->_wait_console_ready($idle->sockport, 1),
+	    '_wait_console_ready refuses a port that accepts no client');
+	close $idle;
+
+	# A console: the child accepts one client, writes the start of
+	# the greeting, and holds the connection
+	my $console = $listen->();
+	my $port = $console->sockport;
+	my $pid = fork // die "fork: $!";
+	if ($pid == 0) {
+		my $client = $console->accept;
+		syswrite $client, "\xff\xfb\x01" if $client;
+		sleep 30;
+		POSIX::_exit(0);
+	}
+	ok($vm->_wait_console_ready($port, 5),
+	    'it takes a console that writes the greeting');
+	kill 'TERM', $pid;
+	waitpid $pid, 0;
+
+	close $console;
 	ok(!$vm->_wait_console_ready($port, 1),
 	    'and it refuses a port that nothing listens on');
 }
