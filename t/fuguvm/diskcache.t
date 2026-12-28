@@ -62,9 +62,10 @@ my %CONFIG = (
 
 	is( $cache->key( \%CONFIG ), $key, 'key is stable across calls' );
 
-	my %same = ( %CONFIG, memory => 8192, ssh_port => 3333 );
+	my %same =
+	    ( %CONFIG, memory => 8192, cpus => 8, ssh_port => 3333 );
 	is( $cache->key( \%same ), $key,
-		'memory and ports do not shape the disk, so the key holds' );
+		'memory, cpus and ports do not shape the disk, so the key holds' );
 
 	my %bound = ( %CONFIG, bind_address => '0.0.0.0' );
 	is( $cache->key( \%bound ), $key,

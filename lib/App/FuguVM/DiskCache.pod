@@ -90,9 +90,9 @@ continuous-integration cache key can hash the file too. Keep the file
 content to the bare number: the hash covers the whole content, and an
 edit to a comment changes the key.
 
-The memory settings and the port settings do not shape the disk, and
-the key intentionally excludes them. Thus a change to these settings
-hits the same entry.
+The memory settings, the processor count and the port settings do not
+shape the disk, and the key intentionally excludes them. Thus a change
+to these settings hits the same entry.
 
 =head2 Snapshots
 

@@ -242,6 +242,12 @@ OpenBSD host included, uses TCG software emulation. C<host> CPU
 passthrough pairs with hardware acceleration, and the TCG model of
 the architecture pairs with TCG.
 
+The install boot has two processors always. The installer selects the
+kernel by the processor count, so a fixed count makes one installed
+disk for every C<cpus> value. Each boot of the installed guest takes
+the C<cpus> value of the configuration. A count that the host cannot
+give makes QEMU exit at the start, and the tool prints the QEMU log.
+
 A disk belongs to one architecture for its whole life. C<up> and
 C<start> stop with an error when the state records an other
 architecture for the existing disk, and the message names

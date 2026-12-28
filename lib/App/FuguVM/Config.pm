@@ -34,6 +34,7 @@ use App::FuguVM::Arch;
 use constant {
 	DEFAULT_ARCH         => 'arm64',
 	DEFAULT_MEMORY       => 2048,
+	DEFAULT_CPUS         => 2,
 	DEFAULT_DISK_SIZE    => '8G',
 	DEFAULT_SSH_PORT     => 2222,
 	DEFAULT_CONSOLE_PORT => 4444,
@@ -157,6 +158,7 @@ sub load_vm ( $self, $name )
 	$vm->{arch}         //= DEFAULT_ARCH;
 	$vm->{version}      //= DEFAULT_VERSION;
 	$vm->{memory}       //= DEFAULT_MEMORY;
+	$vm->{cpus}         //= DEFAULT_CPUS;
 	$vm->{disk_size}    //= DEFAULT_DISK_SIZE;
 	$vm->{ssh_port}     //= DEFAULT_SSH_PORT;
 	$vm->{console_port} //= DEFAULT_CONSOLE_PORT;
@@ -168,6 +170,17 @@ sub load_vm ( $self, $name )
 		    sprintf( "VM '%s': unknown arch '%s' (accepted values: %s)",
 			$name, $vm->{arch},
 			join( ', ', App::FuguVM::Arch->names ) );
+		return;
+	}
+
+	# This loader is also the boundary of the cpus directive. It sets
+	# no upper limit: the host and the accelerator bound the count,
+	# and QEMU reports a count that they cannot give.
+	if ( !_valid_cpus( $vm->{cpus} ) ) {
+		$self->{error} = sprintf(
+			"VM '%s': cpus '%s' is not a decimal integer of 1"
+			    . " or more",
+			$name, $vm->{cpus} );
 		return;
 	}
 
@@ -363,6 +376,16 @@ sub _resolve_path ( $self, $value )
 sub error ($self)
 {
 	return $self->{error};
+}
+
+# _valid_cpus($value):
+#	Report if a cpus directive holds a decimal integer of 1 or
+#	more. A leading zero is not decimal.
+sub _valid_cpus ($value)
+{
+	return 0 if !defined $value;
+
+	return $value =~ /^[1-9][0-9]*\z/ ? 1 : 0;
 }
 
 # _valid_port($value):

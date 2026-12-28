@@ -53,7 +53,11 @@ use constant {
 	EXIT_EXPECT_FAILED => 9,
 
 	MEMORY_DEFAULT => '1G',
-	CPU_COUNT      => 2,
+
+	# The processor count of the install boot. The installer selects
+	# the kernel by the processor count, so a fixed count makes one
+	# installed disk for every cpus value.
+	INSTALL_CPUS => 2,
 
 	# The port lock closes the window between the probe and the
 	# record of both ports. A probe is quick, so a long wait means
@@ -1331,9 +1335,9 @@ sub _start_qemu ( $self, $boot_image = undef )
 	push @cmd, '-M', $arch->machine;
 	push @cmd, $self->_accel_args;
 
-	# Memory and CPU
-	push @cmd, '-m',   $config->{memory} // MEMORY_DEFAULT;
-	push @cmd, '-smp', CPU_COUNT;
+	# Memory and processors
+	push @cmd, '-m', $config->{memory} // MEMORY_DEFAULT;
+	push @cmd, $self->_smp_args($boot_image);
 
 	# EFI firmware of the architecture. Both machines boot through
 	# EFI, so a start without a firmware file cannot work. Fail
@@ -1422,6 +1426,16 @@ sub _start_qemu ( $self, $boot_image = undef )
 	}
 
 	return $pid;
+}
+
+# $self->_smp_args($boot_image):
+#	Return the QEMU processor arguments. The install boot takes
+#	INSTALL_CPUS, and each other boot takes the cpus directive. The
+#	configuration loader is the boundary of the directive.
+sub _smp_args ( $self, $boot_image = undef )
+{
+	return ( '-smp',
+		defined $boot_image ? INSTALL_CPUS : $self->{config}{cpus} );
 }
 
 # $self->_media_args($boot_image):

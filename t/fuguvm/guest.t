@@ -14,12 +14,27 @@ use File::Temp qw(tempdir);
 # failures it must report.
 use_ok('App::FuguVM::Guest');
 
-# Memory and CPU constants
+# Memory and processor constants
 {
 	ok(defined &App::FuguVM::Guest::MEMORY_DEFAULT, 'MEMORY_DEFAULT defined');
 	is(App::FuguVM::Guest::MEMORY_DEFAULT(), '1G', 'Default memory is 1G');
-	ok(defined &App::FuguVM::Guest::CPU_COUNT, 'CPU_COUNT defined');
-	is(App::FuguVM::Guest::CPU_COUNT(), 2, 'Default CPU count is 2');
+	is(App::FuguVM::Guest::INSTALL_CPUS(), 2,
+	    'the install boot has 2 processors');
+}
+
+# The processor arguments. The install boot takes the fixed count: the
+# installer selects the kernel by the processor count, so one image
+# serves every cpus value. Each other boot takes the directive.
+{
+	for my $cpus (1, 2, 8) {
+		my $vm = App::FuguVM::Guest->new(
+			config => { arch => 'arm64', cpus => $cpus });
+		is_deeply([$vm->_smp_args('/cache/miniroot.img')],
+		    ['-smp', 2],
+		    "the install boot has 2 processors with cpus $cpus");
+		is_deeply([$vm->_smp_args], ['-smp', $cpus],
+		    "an installed boot has the $cpus of the directive");
+	}
 }
 
 # Exit code constants

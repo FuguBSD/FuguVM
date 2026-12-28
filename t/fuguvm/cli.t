@@ -167,7 +167,7 @@ SKIP: {
     is($result2, 0, 'second init (idempotent) returns success');
 }
 
-# Init writes the arch directive beside the other defaults
+# Init writes the arch and cpus directives beside the other defaults
 {
     my $tmpdir = tempdir(CLEANUP => 1);
     App::FuguVM::CLI->run('init', $tmpdir);
@@ -176,6 +176,7 @@ SKIP: {
     my $conf = do { local $/; <$fh> };
     close $fh;
     like($conf, qr/^arch = arm64$/m, 'init writes arch = arm64');
+    like($conf, qr/^cpus = 2$/m, 'init writes cpus = 2');
 }
 
 # An unknown arch value is a configuration error, exit code 3. A VM

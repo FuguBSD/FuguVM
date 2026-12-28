@@ -1432,6 +1432,7 @@ EOF
 arch = arm64
 version = 7.8
 memory = 2048
+cpus = 2
 disk_size = 8G
 
 ssh_port = 2222

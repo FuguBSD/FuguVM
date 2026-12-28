@@ -74,6 +74,14 @@ ports tree verifies a distfile against `distinfo`.
   the value must select the QEMU binary, the firmware, and the miniroot.
 - **GST-ARCH-2** — The tool must select KVM or HVF only when the host machine
   runs the instruction set of the guest. It must select TCG in every other case.
+- **GST-ARCH-3** — The arm64 machine must be the plain `virt` machine, and the
+  tool must set no limit on the `memory` value.
+- **GST-ARCH-4** — A `vm` block must accept `cpus <n>`, a decimal integer of 1
+  or more, and the default must be 2. The loader must refuse each other value.
+- **GST-ARCH-5** — The install boot must give the guest two processors. Each
+  boot of the installed guest must give it the `cpus` count. The installer
+  selects the kernel by the processor count, so one cached image then serves
+  every `cpus` value.
 
 <a id="gst-fleet"></a>
 
