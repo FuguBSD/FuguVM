@@ -180,7 +180,7 @@ use_ok('App::FuguVM::Guest');
 
 	my $root = tempdir(CLEANUP => 1);
 	my $state = App::FuguVM::State->new("$root/state", 'default');
-	$state->mark_installed('arm64');
+	$state->mark_installed('arm64', 'e1000e');
 
 	my $log = TestLog->new;
 	my $vm = App::FuguVM::Guest->new(
@@ -194,6 +194,76 @@ use_ok('App::FuguVM::Guest');
 	    'and the message names the remedy');
 	is($vm->start, App::FuguVM::Guest::EXIT_ERROR(),
 	    'start stops the same way');
+}
+
+# A disk belongs to one network device model: up and start stop when
+# the state records an other one. A state with no record is from a
+# tool that knew the virtio device only.
+{
+	require App::FuguVM::State;
+
+	my $bindir = tempdir(CLEANUP => 1);
+	for my $binary (qw(qemu-system-aarch64 qemu-system-x86_64)) {
+		open my $fh, '>', "$bindir/$binary"
+		    or die "Cannot write $binary: $!";
+		print $fh "#!/bin/sh\n";
+		close $fh;
+		chmod 0755, "$bindir/$binary"
+		    or die "Cannot chmod $binary: $!";
+	}
+	local $ENV{PATH} = $bindir;
+
+	# $record is the stored model, or undef for a state that an
+	# older tool wrote
+	my $guest = sub ($arch, $record) {
+		my $root = tempdir(CLEANUP => 1);
+		my $state = App::FuguVM::State->new("$root/state", 'default');
+		$state->mark_installed($arch, $record);
+		if (!defined $record) {
+			delete $state->data->{installed_net_device};
+			$state->save;
+		}
+		return App::FuguVM::Guest->new(
+			config => { name => 'default', arch => $arch },
+			state  => $state,
+			log    => TestLog->new,
+		);
+	};
+
+	for my $case (['arm64', undef], ['arm64', 'virtio-net-pci'],
+	    ['amd64', 'e1000e']) {
+		my ($arch, $record) = @$case;
+		my $what = "$arch disk with " . ($record // 'no record');
+		my $vm = $guest->($arch, $record);
+
+		ok(!$vm->_check_installed_disk, "the check refuses an $what");
+		my $errors = join("\n", @{ $vm->{log}{errors} });
+		like($errors, qr/network device/, 'the message names the cause');
+		like($errors, qr/fuguvm destroy/, 'and the remedy');
+		is($vm->up, App::FuguVM::Guest::EXIT_ERROR(),
+		    "up stops on an $what");
+		is($vm->start, App::FuguVM::Guest::EXIT_ERROR(),
+		    'and start stops the same way');
+	}
+
+	for my $case (['arm64', 'e1000e'], ['amd64', undef],
+	    ['amd64', 'virtio-net-pci']) {
+		my ($arch, $record) = @$case;
+		my $vm = $guest->($arch, $record);
+		ok($vm->_check_installed_disk, "the check passes an $arch disk with "
+		    . ($record // 'no record'));
+		is_deeply($vm->{log}{errors} // [], [], 'with no message');
+	}
+
+	# A state with no installed disk has no model to compare
+	my $fresh = App::FuguVM::Guest->new(
+		config => { name => 'default', arch => 'arm64' },
+		state  => App::FuguVM::State->new(
+		    tempdir(CLEANUP => 1) . '/state', 'default'),
+		log    => TestLog->new,
+	);
+	ok($fresh->_check_installed_disk,
+	    'the check passes a guest with no installed disk');
 }
 
 # status reports the configured architecture
@@ -917,6 +987,17 @@ SKIP: {
 	like(($open->_network_args)[3],
 	    qr/hostfwd=tcp:0\.0\.0\.0:2299-:22/,
 	    'bind_address 0.0.0.0 reaches the hostfwd rule');
+
+	# The device model comes from the architecture table
+	is(($vm->_network_args)[1], 'e1000e,netdev=net0',
+	    'an arm64 guest takes the e1000e device');
+	my $amd64 = App::FuguVM::Guest->new(
+		config => { name => 'default', arch => 'amd64',
+		    bind_address => '127.0.0.1' },
+		state => $state,
+	);
+	is(($amd64->_network_args)[1], 'virtio-net-pci,netdev=net0',
+	    'an amd64 guest keeps the virtio device');
 }
 
 # The version gate

@@ -38,11 +38,15 @@ use_ok('App::FuguVM::Arch');
 	is($arm64->machine, 'virt',
 	    'the arm64 machine is the plain virt, with no address limit');
 	is($arm64->tcg_cpu, 'cortex-a57', 'arm64 TCG CPU model');
+	is($arm64->net_device, 'e1000e',
+	    'the arm64 network device has no shared ring');
 
 	my $amd64 = App::FuguVM::Arch->new('amd64');
 	is($amd64->qemu_binary, 'qemu-system-x86_64', 'amd64 QEMU binary');
 	is($amd64->machine, 'q35', 'amd64 machine type');
 	is($amd64->tcg_cpu, 'qemu64', 'amd64 TCG CPU model');
+	is($amd64->net_device, 'virtio-net-pci',
+	    'the amd64 network device is virtio');
 }
 
 # The firmware lists: non-empty, and no list names the other

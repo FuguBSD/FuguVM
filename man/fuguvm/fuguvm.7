@@ -109,7 +109,7 @@ with one warning on each side.
 The
 .Ic arch
 directive selects the QEMU binary, the machine type, the firmware, the
-installer answers, and the image-cache key.
+network device, the installer answers, and the image-cache key.
 .Cm up
 and
 .Cm start
@@ -124,6 +124,42 @@ instruction set of the guest.
 It selects TCG in every other case, and under
 .Fl Fl emulate .
 An installation under TCG takes tens of minutes.
+.Pp
+An arm64 guest takes the
+.Li e1000e
+network device, and the guest names it
+.Li em0 .
+An amd64 guest takes the
+.Li virtio-net-pci
+device, and the guest names it
+.Li vio0 .
+The arm64 kernel of
+.Ox
+stores the index of a virtio ring as two byte stores, and QEMU can
+read the index between them.
+The network of the guest then stops, and the console says
+.Dq device needs reset .
+The
+.Li e1000e
+device has no such ring.
+The disk of each guest stays a virtio device.
+An install script that reads that console line stops at once with
+status 1, and it names the cause.
+.Pp
+An installed disk belongs to one network device, because the installer
+names the interface file after it.
+.Cm up
+and
+.Cm start
+exit with status 1 on a disk that configures an other device, and the
+message names
+.Cm destroy .
+An arm64 disk from a version of the tool that knew the virtio device
+only is such a disk.
+An imported arm64 image must configure
+.Li em0
+itself, in
+.Pa /etc/hostname.em0 .
 .Pp
 With
 .Ic qemu_version ,
@@ -209,12 +245,12 @@ The hash covers every input that shapes the installed disk of the
 mode: the version, the architecture, the mode, and the file
 .Pa share/fuguvm/cache-generation .
 The default mode adds
-.Ic disk_size
-and the content of
+.Ic disk_size ,
+the network device of the architecture, and the content of
 .Pa install.exp .
 The autoinstall mode adds
 .Ic disk_size ,
-the content of
+the network device, the content of
 .Pa autoinstall.exp ,
 and the content of the response file.
 The import mode adds nothing, so every guest of a project derives one

@@ -59,6 +59,19 @@ proc respond {response} {
 # Connect to console
 spawn telnet $host $port
 
+# A virtio device that the guest kernel declares dead does not come
+# back, and each later prompt would wait its full timeout. One global
+# pattern therefore stops the script at any step. The arm64 kernel of
+# OpenBSD stores the index of a virtio ring as two byte stores, and
+# QEMU can read the index between them. The pattern belongs to the
+# spawned console, so it stands after the spawn.
+expect_before {
+    "device needs reset" {
+        send_user "\n==> ERROR: The guest reported \"device needs reset\": the virtio ring defect of the guest kernel stopped a device\n"
+        exit 1
+    }
+}
+
 # Wait for the console connection. telnet prints "Connected to <host>"
 # on success. Match on the host-independent prefix, because the host
 # can be an IP address. An eof means telnet could not connect at all,
