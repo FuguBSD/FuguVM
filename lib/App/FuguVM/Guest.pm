@@ -1488,9 +1488,15 @@ sub _wait_console_ready ( $self, $port, $timeout )
 				Proto    => 'tcp',
 				Timeout  => 2,
 			);
+
+			# Only a socket with a peer is live: a timed
+			# connect can return a socket for a refused
+			# connection, as App::FuguVM::Autoinstall
+			# explains.
 			if ( defined $sock ) {
+				my $live = defined $sock->connected;
 				$sock->close;
-				return 'ready';
+				return 'ready' if $live;
 			}
 
 			# Stop the wait early if QEMU already exited

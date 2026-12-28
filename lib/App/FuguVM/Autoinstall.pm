@@ -390,8 +390,15 @@ sub _wait_ready ($self)
 				Proto    => 'tcp',
 				Timeout  => 1,
 			) or return 0;
+
+			# A timed connect can return a socket for a
+			# refused connection. IO::Socket calls connect
+			# a second time, macOS 27 answers EISCONN, and
+			# IO::Socket reads that as success. Only a
+			# socket with a peer is live.
+			my $live = defined $sock->connected;
 			close $sock;
-			return 1;
+			return $live ? 1 : 0;
 		} );
 
 	return $ready ? 1 : 0;

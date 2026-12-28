@@ -394,6 +394,28 @@ SKIP: {
 	ok($log->{warned}, 'and the tool warns about the file mode');
 }
 
+# The console wait takes a live port only. A timed connect can return
+# a socket for a refused connection, and the wait must not read that
+# socket as a console.
+{
+	package StubPidState { sub get_vm_pid ($) { return } }
+
+	require IO::Socket::INET;
+	my $listener = IO::Socket::INET->new(
+	    LocalAddr => '127.0.0.1', LocalPort => 0,
+	    Proto => 'tcp', Listen => 1) or die "listen: $!";
+	my $port = $listener->sockport;
+
+	my $vm = App::FuguVM::Guest->new(
+	    config => {}, state => bless({}, 'StubPidState'));
+	ok($vm->_wait_console_ready($port, 2),
+	    '_wait_console_ready takes a port that listens');
+
+	close $listener;
+	ok(!$vm->_wait_console_ready($port, 1),
+	    'and it refuses a port that nothing listens on');
+}
+
 # The bind address and the connect address
 {
 	my $vm = App::FuguVM::Guest->new(
