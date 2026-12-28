@@ -92,6 +92,10 @@ ports tree verifies a distfile against `distinfo`.
 - **GST-ARCH-7** — The state must record the network device model of an
   installed disk. `up` and `start` must refuse a disk of an other model. A state
   with no record holds a `virtio-net-pci` disk.
+- **GST-ARCH-8** — The install boot must give the guest 2048 megabytes of
+  memory. Each boot of the installed guest must give it the `memory` value. The
+  automatic disk layout of the installer reads the memory, so one cached image
+  then serves every `memory` value.
 
 <a id="gst-fleet"></a>
 

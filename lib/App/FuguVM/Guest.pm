@@ -52,12 +52,13 @@ use constant {
 	EXIT_TIMEOUT       => 7,
 	EXIT_EXPECT_FAILED => 9,
 
-	MEMORY_DEFAULT => '1G',
-
-	# The processor count of the install boot. The installer selects
-	# the kernel by the processor count, so a fixed count makes one
-	# installed disk for every cpus value.
-	INSTALL_CPUS => 2,
+	# The memory of the install boot, in megabytes, and its processor
+	# count. The automatic disk layout of the installer reads the
+	# memory, and the installer selects the kernel by the processor
+	# count. Two fixed values therefore make one installed disk for
+	# every memory value and every cpus value.
+	INSTALL_MEMORY => 2048,
+	INSTALL_CPUS   => 2,
 
 	# The network device model of a disk whose state holds no
 	# record. Each tool that wrote no record knew this model only.
@@ -1386,8 +1387,7 @@ sub _spawn_qemu ( $self, $boot_image = undef )
 	push @cmd, $self->_accel_args;
 
 	# Memory and processors
-	push @cmd, '-m', $config->{memory} // MEMORY_DEFAULT;
-	push @cmd, $self->_smp_args($boot_image);
+	push @cmd, $self->_resource_args($boot_image);
 
 	# EFI firmware of the architecture. Both machines boot through
 	# EFI, so a start without a firmware file cannot work. Fail
@@ -1496,14 +1496,20 @@ sub _spawn_qemu ( $self, $boot_image = undef )
 	return $pid;
 }
 
-# $self->_smp_args($boot_image):
-#	Return the QEMU processor arguments. The install boot takes
-#	INSTALL_CPUS, and each other boot takes the cpus directive. The
-#	configuration loader is the boundary of the directive.
-sub _smp_args ( $self, $boot_image = undef )
+# $self->_resource_args($boot_image):
+#	Return the QEMU memory and processor arguments. The install
+#	boot takes INSTALL_MEMORY and INSTALL_CPUS, and each other boot
+#	takes the memory and cpus directives. The configuration loader
+#	is the boundary of both directives, and it applies each
+#	default.
+sub _resource_args ( $self, $boot_image = undef )
 {
-	return ( '-smp',
-		defined $boot_image ? INSTALL_CPUS : $self->{config}{cpus} );
+	my $config = $self->{config};
+
+	return ( '-m', INSTALL_MEMORY, '-smp', INSTALL_CPUS )
+	    if defined $boot_image;
+
+	return ( '-m', $config->{memory}, '-smp', $config->{cpus} );
 }
 
 # $self->_media_args($boot_image):

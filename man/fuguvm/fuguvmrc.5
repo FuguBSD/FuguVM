@@ -132,9 +132,15 @@ The
 release.
 The default is 7.8.
 .It Ic memory
-The memory in megabytes.
+The memory of the installed guest, in megabytes.
 The default is 2048.
 The tool sets no upper limit.
+The install boot has 2048 megabytes always.
+The automatic disk layout of the installer reads the memory: on a
+large disk it gives more space to swap and to
+.Pa /var
+when the memory is larger.
+With a fixed value, one cached image serves every value.
 .It Ic cpus
 The processor count of the installed guest: a decimal integer of 1 or
 more.

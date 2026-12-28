@@ -14,26 +14,30 @@ use File::Temp qw(tempdir);
 # failures it must report.
 use_ok('App::FuguVM::Guest');
 
-# Memory and processor constants
+# The memory and the processor count of the install boot
 {
-	ok(defined &App::FuguVM::Guest::MEMORY_DEFAULT, 'MEMORY_DEFAULT defined');
-	is(App::FuguVM::Guest::MEMORY_DEFAULT(), '1G', 'Default memory is 1G');
+	is(App::FuguVM::Guest::INSTALL_MEMORY(), 2048,
+	    'the install boot has 2048 megabytes');
 	is(App::FuguVM::Guest::INSTALL_CPUS(), 2,
 	    'the install boot has 2 processors');
 }
 
-# The processor arguments. The install boot takes the fixed count: the
-# installer selects the kernel by the processor count, so one image
-# serves every cpus value. Each other boot takes the directive.
+# The memory and processor arguments. The install boot takes the two
+# fixed values: the automatic disk layout of the installer reads the
+# memory, and the installer selects the kernel by the processor count.
+# One image then serves every memory value and every cpus value. Each
+# other boot takes the two directives.
 {
-	for my $cpus (1, 2, 8) {
-		my $vm = App::FuguVM::Guest->new(
-			config => { arch => 'arm64', cpus => $cpus });
-		is_deeply([$vm->_smp_args('/cache/miniroot.img')],
-		    ['-smp', 2],
-		    "the install boot has 2 processors with cpus $cpus");
-		is_deeply([$vm->_smp_args], ['-smp', $cpus],
-		    "an installed boot has the $cpus of the directive");
+	for my $case ([1024, 1], [2048, 2], [16384, 8]) {
+		my ($memory, $cpus) = @$case;
+		my $vm = App::FuguVM::Guest->new(config =>
+		    { arch => 'arm64', memory => $memory, cpus => $cpus });
+		is_deeply([$vm->_resource_args('/cache/miniroot.img')],
+		    ['-m', 2048, '-smp', 2],
+		    "the install boot is fixed with memory $memory, cpus $cpus");
+		is_deeply([$vm->_resource_args],
+		    ['-m', $memory, '-smp', $cpus],
+		    'and an installed boot takes both directives');
 	}
 }
 
