@@ -87,7 +87,6 @@ is(App::FuguVM::Config::DEFAULT_VERSION(), '7.8', 'DEFAULT_VERSION is 7.8');
 
     # Create a separate VM config file
     open my $fh, '>', "$tmpdir/.fuguvm/vms/spare.conf";
-    print $fh "name spare-vm\n";
     print $fh "memory 2048\n";
     close $fh;
 
@@ -95,8 +94,31 @@ is(App::FuguVM::Config::DEFAULT_VERSION(), '7.8', 'DEFAULT_VERSION is 7.8');
     my $vm = $config->load_vm('spare');
 
     ok(defined $vm, 'VM config loaded from separate file');
-    is($vm->{name}, 'spare-vm', 'VM name parsed from file');
+    is($vm->{name}, 'spare', 'VM name set from the file name');
     is($vm->{memory}, 2048, 'VM memory parsed from file');
+}
+
+# A name directive is an error. The declaration name is the one name
+# of a guest: a second name put the disk where QEMU did not look.
+{
+    my $tmpdir = tempdir(CLEANUP => 1);
+    make_path("$tmpdir/.fuguvm/vms");
+
+    open my $fh, '>', "$tmpdir/.fuguvm/vms/spare.conf";
+    print $fh "name spare-vm\n";
+    close $fh;
+
+    open $fh, '>', "$tmpdir/.fuguvmrc";
+    print $fh qq{vm "block" {\n\tname other\n}\n};
+    close $fh;
+
+    my $config = App::FuguVM::Config->new($tmpdir);
+    for my $declared (qw(spare block)) {
+	is($config->load_vm($declared), undef,
+	    "a name directive refuses the guest '$declared'");
+	like($config->error, qr/^VM '$declared': name is not a directive/,
+	    'and the error names the cause');
+    }
 }
 
 # Test load_vm returns undef for missing VM

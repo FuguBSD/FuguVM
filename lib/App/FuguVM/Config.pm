@@ -139,8 +139,21 @@ sub load_vm ( $self, $name )
 
 	return if !defined $vm;
 
+	# The declaration name is the one name of a guest. The state
+	# directory, the disk directory and each message take it. A
+	# name directive would make a second name: the disk of the
+	# guest would then go where QEMU does not look.
+	if ( exists $vm->{name} ) {
+		$self->{error} = sprintf(
+			"VM '%s': name is not a directive, because the"
+			    . ' declaration names the guest',
+			$name
+		);
+		return;
+	}
+	$vm->{name} = $name;
+
 	# Apply the defaults
-	$vm->{name}         //= $name;
 	$vm->{arch}         //= DEFAULT_ARCH;
 	$vm->{version}      //= DEFAULT_VERSION;
 	$vm->{memory}       //= DEFAULT_MEMORY;

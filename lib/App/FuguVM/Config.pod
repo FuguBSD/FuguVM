@@ -132,6 +132,10 @@ cause:
 
 =over 4
 
+=item * A C<name> directive in a guest declaration. The declaration
+name is the one name of a guest, and the state directory and the disk
+directory take it.
+
 =item * An absent or unreadable C<autoinstall>, C<base_disk> or
 C<root_password_file> file. The message names the resolved path.
 

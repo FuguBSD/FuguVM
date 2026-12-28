@@ -1429,7 +1429,6 @@ EOF
 	    Fugu::File->write( "$fuguvm_dir/vms/default.conf", <<"EOF" );
 # Default OpenBSD VM
 
-name = openbsd-default
 arch = arm64
 version = 7.8
 memory = 2048
