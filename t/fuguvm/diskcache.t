@@ -9,10 +9,9 @@ use Fugu::TestLog;
 use File::Path qw(make_path);
 use File::Temp qw(tempdir);
 
-BEGIN {
-	eval { require JSON::XS; 1 }
-	    or plan skip_all => 'JSON::XS not available';
-}
+# JSON::PP is core Perl, and App::FuguVM::Disk decodes with it. Thus
+# no assertion of this file needs an optional module.
+use JSON::PP ();
 
 use_ok('App::FuguVM::DiskCache');
 
@@ -96,7 +95,7 @@ my %CONFIG = (
 	my $key        = $cache->key( \%CONFIG );
 	my $import_key = $cache->key( \%import );
 
-	no warnings 'redefine';
+	no warnings qw(redefine once);
 	local *App::FuguVM::Arch::net_device = sub ($) { 'other-device' };
 
 	isnt( $cache->key( \%CONFIG ),
@@ -389,7 +388,7 @@ SKIP: {
 
 	# The base is a real, self-standing qcow2
 	my $out = qx{qemu-img info --output=json "$base" 2>/dev/null};
-	my $info = eval { JSON::XS::decode_json($out) };
+	my $info = eval { JSON::PP::decode_json($out) };
 	is( $info->{format}, 'qcow2', 'the base is a qcow2 image' );
 	ok( !defined $info->{'backing-filename'},
 		'the base stands alone: no backing file of its own' );
@@ -615,7 +614,7 @@ done_testing();
 sub _backing ($path)
 {
 	my $out = qx{qemu-img info --output=json "$path" 2>/dev/null};
-	my $info = eval { JSON::XS::decode_json($out) };
+	my $info = eval { JSON::PP::decode_json($out) };
 	return $info->{'full-backing-filename'} // $info->{'backing-filename'};
 }
 
