@@ -327,8 +327,8 @@ then from
 .Pa /etc/signify/ ,
 and then from the shipped
 .Pa share/fuguvm/signify/
-tree, which holds the key of the default release.
-A guest of an older release needs one of the first two.
+tree, which holds the keys of the releases 7.8, 7.9 and 8.0.
+A guest of an other release needs one of the first two.
 The tool serves no snapshot release.
 Each scope holds one
 .Pa SHA256
@@ -371,7 +371,7 @@ The default cache directory.
 .It Pa share/fuguvm/cache-generation
 The generation counter of the image cache.
 .It Pa share/fuguvm/signify/
-The signify public key of the default release.
+The signify public key of each supported release.
 .El
 .Sh SEE ALSO
 .Xr expect 1 ,
@@ -410,11 +410,15 @@ copies either file into the cache or the state directory.
 The cache key holds a digest of the response file, not its content.
 The tool warns when the group or others can read the password file.
 .Pp
-The shipped key under
+Each shipped key under
 .Pa share/fuguvm/signify/
 is a trust anchor.
-A human adds each key file, and the commit that adds one states the
-comparison against
+A signature chain from a key that the tree holds already must prove
+each new key file.
+The base set of one release holds the key of the next release, and
+.Xr signify 1
+verifies that set under its own key.
+The commit that adds a key states the chain, and the comparison against
 .Pa /etc/signify/
 on a real
 .Ox

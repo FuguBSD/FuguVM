@@ -177,6 +177,10 @@ SKIP: {
     close $fh;
     like($conf, qr/^arch = arm64$/m, 'init writes arch = arm64');
     like($conf, qr/^cpus = 2$/m, 'init writes cpus = 2');
+
+    my $version = App::FuguVM::Config::DEFAULT_VERSION();
+    like($conf, qr/^version = \Q$version\E$/m,
+	'init writes the default version of the loader');
 }
 
 # An unknown arch value is a configuration error, exit code 3. A VM

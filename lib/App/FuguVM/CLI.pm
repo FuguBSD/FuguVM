@@ -1426,13 +1426,15 @@ default_vm = default
 EOF
 	return EXIT_ERROR if !$wrote_config;
 
-	# Create the default VM config
+	# Create the default VM config. The version comes from the
+	# constant of the loader, so the two cannot differ.
+	my $version = App::FuguVM::Config::DEFAULT_VERSION();
 	my $wrote_vm =
 	    Fugu::File->write( "$fuguvm_dir/vms/default.conf", <<"EOF" );
 # Default OpenBSD VM
 
 arch = arm64
-version = 7.8
+version = $version
 memory = 2048
 cpus = 2
 disk_size = 8G
