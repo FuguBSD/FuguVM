@@ -345,18 +345,7 @@ sub up ($self)
 		# pristine, and without the per-checkout SSH key. Thus the
 		# capture must know that QEMU is really gone. It must not
 		# assume it.
-		$log->info("Stopping installation VM...");
-		$self->_qmp_quit;
-		my $clean_exit = $self->_wait_exit(30);
-
-		if ( !$clean_exit ) {
-			$log->warning(
-"Installation VM did not exit on request, force stopping"
-			);
-			$self->_force_stop;
-			$self->_wait_exit(10);
-		}
-		$state->clear_vm_pid;
+		my $clean_exit = $self->_stop_install_boot;
 
 		# The runtime record stays: the restart below uses the
 		# same ports, and a sibling that resolves ports in this
@@ -1321,6 +1310,43 @@ sub _wait_exit ( $self, $timeout )
 	return Fugu::Process->wait_exit( $pid, $timeout );
 }
 
+# $self->_stop_install_boot:
+#	Stop the QEMU of the install boot through QMP, and force the
+#	stop when QEMU does not exit on request. Return true when QEMU
+#	exited on request.
+#
+#	The method records how the boot ended. The state holds the
+#	running mark of the install boot, and a restart that fails
+#	would leave that mark with no process. The next 'up' would then
+#	read an unclean shutdown of a guest that stopped on request.
+sub _stop_install_boot ($self)
+{
+	my $log   = $self->{log};
+	my $state = $self->{state};
+
+	$log->info("Stopping installation VM...");
+	$self->_qmp_quit;
+	my $clean_exit = $self->_wait_exit(30);
+
+	if ( !$clean_exit ) {
+		$log->warning(
+"Installation VM did not exit on request, force stopping"
+		);
+		$self->_force_stop;
+		$self->_wait_exit(10);
+	}
+	$state->clear_vm_pid;
+
+	if ($clean_exit) {
+		$state->mark_clean_shutdown;
+	}
+	else {
+		$state->mark_unclean_shutdown;
+	}
+
+	return $clean_exit;
+}
+
 # QEMU startup
 sub _start_qemu ( $self, $boot_image = undef )
 {
@@ -1401,8 +1427,14 @@ sub _start_qemu ( $self, $boot_image = undef )
 			return;
 		} );
 
+	# No live process in the wait is no start, and its records must
+	# go. A QEMU that refuses an argument can write its PID file
+	# and exit between two polls, so this path is a refused start
+	# also.
 	unless ( defined $pid ) {
 		$self->_dump_qemu_log($log_file);
+		$state->clear_vm_pid;
+		$state->clear_runtime;
 		return;
 	}
 
@@ -1529,7 +1561,16 @@ sub _wait_console_ready ( $self, $port, $timeout, $pid )
 			$sock //= $self->_console_socket($port);
 			if ( defined $sock ) {
 				my $greeted = _console_greets($sock);
-				return 'ready' if $greeted;
+
+				# A greeting is the proof only while the
+				# process is alive. An other QEMU can hold
+				# the same fixed port, and it answers the
+				# probe after this one exited.
+				if ($greeted) {
+					return Fugu::Process->is_alive($pid)
+					    ? 'ready'
+					    : 'gone';
+				}
 
 				# An end of file is a connection that QEMU
 				# dropped. Take a new one at the next call.

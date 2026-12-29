@@ -465,6 +465,23 @@ SKIP: {
 	    'it refuses a console whose QEMU process is gone');
 	cmp_ok(time - $began, '<', 10, 'and it stops before the timeout');
 	close $silent;
+
+	# A greeting from an other process is no proof. A guest of an
+	# other project can hold the same fixed console port, and it
+	# answers the probe after this QEMU exited.
+	my $other = $listen->();
+	my $holder = fork // die "fork: $!";
+	if ($holder == 0) {
+		my $client = $other->accept;
+		syswrite $client, "\xff\xfb\x01" if $client;
+		sleep 30;
+		POSIX::_exit(0);
+	}
+	ok(!$vm->_wait_console_ready($other->sockport, 5, $gone),
+	    'it refuses a greeting when the QEMU process is gone');
+	kill 'TERM', $holder;
+	waitpid $holder, 0;
+	close $other;
 }
 
 # The start of QEMU, with no QEMU. The spawn is a stub that records the
@@ -570,6 +587,45 @@ SKIP: {
 	ok(!$state->was_unclean_shutdown,
 	    'and the next command reads no unclean shutdown');
 	is($state->get_vm_pid, undef, 'the PID file is gone here also');
+
+	# No live process in the PID wait is a refused start also: a
+	# QEMU can write its PID file and exit between two polls. The
+	# records of that start must go.
+	{
+		local *Fugu::Timeout::wait_until = sub { return };
+		$vm = $guest->();
+		is($vm->_start_qemu, undef,
+		    'a start with no live process is no start');
+		is($state->get_vm_pid, undef, 'its PID file is gone');
+		is_deeply($state->get_runtime, {},
+		    'and its port record is gone');
+	}
+
+	# The end of the install boot. The state holds the running mark
+	# of that boot, so the method must record the end: a restart
+	# that fails must not read as an unclean shutdown.
+	{
+		my $exits = 1;
+		local *App::FuguVM::Guest::_qmp_quit   = sub ($) { 1 };
+		local *App::FuguVM::Guest::_wait_exit  = sub ($, $) { $exits };
+		local *App::FuguVM::Guest::_force_stop = sub ($) { 1 };
+
+		$vm = $guest->();
+		$state->mark_running;
+		ok($vm->_stop_install_boot,
+		    'an install boot that exits on request is a clean stop');
+		ok(!$state->data->{running}, 'the running mark is gone');
+		ok(!$state->was_unclean_shutdown,
+		    'and the next command reads no unclean shutdown');
+
+		$exits = 0;
+		$vm = $guest->();
+		$state->mark_running;
+		ok(!$vm->_stop_install_boot,
+		    'an install boot that needs a forced stop is not clean');
+		ok($state->was_unclean_shutdown,
+		    'and the state records the forced stop');
+	}
 
 	for my $child (@children) {
 		kill 'TERM', $child;
