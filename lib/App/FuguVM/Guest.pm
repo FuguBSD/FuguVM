@@ -71,6 +71,11 @@ use constant {
 
 	# The bound on one 'qemu --version' run.
 	QEMU_VERSION_TIMEOUT => 10,
+
+	# The bound on the SSH wait of 'up', in seconds. The first boot
+	# of an arm64 guest under TCG on a CI runner took from 62 to
+	# more than 120 seconds before SSH answered.
+	UP_SSH_TIMEOUT => 300,
 };
 
 sub new ( $class, %args )
@@ -409,7 +414,7 @@ sub up ($self)
 
 	# Wait for SSH. An installed VM uses key-based authentication.
 	$log->info("Waiting for SSH...");
-	if ( !$self->wait_ssh(120) ) {
+	if ( !$self->wait_ssh(UP_SSH_TIMEOUT) ) {
 		$log->error("Timeout waiting for SSH");
 		return EXIT_TIMEOUT;
 	}
@@ -1057,7 +1062,7 @@ sub _complete_ssh_setup ($self)
 
 	# Wait for SSH with password authentication
 	$log->info("Waiting for SSH...");
-	if ( !$self->wait_ssh( 120, $root_password ) ) {
+	if ( !$self->wait_ssh( UP_SSH_TIMEOUT, $root_password ) ) {
 		$log->error("Timeout waiting for SSH");
 		return EXIT_TIMEOUT;
 	}

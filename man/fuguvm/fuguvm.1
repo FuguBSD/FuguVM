@@ -169,6 +169,8 @@ install media and installs the guest, and then starts it.
 It installs the
 .Ic ssh_pubkey
 when the guest does not hold it yet.
+The command waits at most 300 seconds for SSH, and a timeout exits
+with status 7.
 See INSTALLATION in
 .Xr fuguvm 7 .
 .Pp
@@ -447,6 +449,8 @@ Guest not found.
 The guest runs.
 .It 7
 Timeout in
+.Cm up
+or
 .Cm wait .
 .It 9
 An

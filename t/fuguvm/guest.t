@@ -22,6 +22,34 @@ use_ok('App::FuguVM::Guest');
 	    'the install boot has 2 processors');
 }
 
+# The SSH wait of 'up' has one bound. The key setup after an install
+# waits with that bound and the root password.
+{
+	is(App::FuguVM::Guest::UP_SSH_TIMEOUT(), 300,
+	    'up waits 300 seconds for SSH');
+
+	require App::FuguVM::State;
+	my $root = tempdir(CLEANUP => 1);
+	my $state = App::FuguVM::State->new("$root/state", 'default');
+	$state->set_root_password('pw');
+	my $vm = App::FuguVM::Guest->new(
+		config => { name => 'default', arch => 'arm64' },
+		state  => $state,
+		log    => TestLog->new,
+	);
+
+	my @waits;
+	no warnings qw(redefine once);
+	local *App::FuguVM::Guest::wait_ssh = sub ($, @args) {
+		push @waits, [@args];
+		return 0;
+	};
+	is($vm->_complete_ssh_setup, App::FuguVM::Guest::EXIT_TIMEOUT(),
+	    'a guest that gives no SSH ends the key setup with a timeout');
+	is_deeply(\@waits, [ [ 300, 'pw' ] ],
+	    'and the wait took the bound of up and the root password');
+}
+
 # The memory and processor arguments. The install boot takes the two
 # fixed values: the automatic disk layout of the installer reads the
 # memory, and the installer selects the kernel by the processor count.
