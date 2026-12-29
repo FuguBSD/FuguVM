@@ -61,11 +61,21 @@ for my $path (@files) {
 		"$name closes the option list of every variable send" );
 }
 
-# The arguments of each script after the host and the port. The values
-# reach no prompt: the listener writes its line first.
+# The arguments of each script after the host and the port, for one
+# architecture. The values reach no prompt: the listener writes its
+# line first.
 my %ARGS = (
-	'autoinstall.exp' => [ 'http://10.0.2.2:1/install.conf', 'arm64' ],
-	'install.exp'     => [ 'password', 'none', 'arm64', 'yes' ],
+	'autoinstall.exp' =>
+		sub ($arch) { ( 'http://10.0.2.2:1/install.conf', $arch ) },
+	'install.exp' => sub ($arch) { ( 'password', 'none', $arch, 'yes' ) },
+);
+
+# The cause that the one line names. The ring defect belongs to the
+# arm64 kernel, so the line of an amd64 guest must not name it.
+my %CAUSE = (
+	amd64 => qr/"device needs reset": a virtio device of the guest stopped\r?$/m,
+	arm64 =>
+		qr/"device needs reset": the virtio ring defect of the arm64 kernel stopped a device\r?$/m,
 );
 
 # True when PATH holds an executable of this name.
@@ -115,17 +125,20 @@ sub drive ($script, @args) {
 
 SKIP: {
 	my @absent = grep { !on_path($_) } qw(expect telnet);
-	skip "no @absent on PATH", 3 * keys %ARGS if @absent;
+	skip "no @absent on PATH", 3 * keys(%ARGS) * keys(%CAUSE) if @absent;
 
 	for my $name ( sort keys %ARGS ) {
-		my ( $status, $text ) = drive( "$dir/$name", @{ $ARGS{$name} } );
+		for my $arch ( sort keys %CAUSE ) {
+			my ( $status, $text ) =
+				drive( "$dir/$name", $ARGS{$name}->($arch) );
 
-		is( $status, 1, "$name stops with status 1 on a dead device" );
-		like( $text,
-			qr/^==> ERROR: .*virtio ring defect of the guest kernel/m,
-			'and it names the cause' );
-		is( scalar( () = $text =~ /^==> /mg ),
-			1, 'in one line' );
+			is( $status, 1,
+				"$name stops with status 1 on a dead $arch device" );
+			like( $text, $CAUSE{$arch},
+				"and it names the cause of an $arch guest" );
+			is( scalar( () = $text =~ /^==> /mg ),
+				1, 'in one line' );
+		}
 	}
 }
 
