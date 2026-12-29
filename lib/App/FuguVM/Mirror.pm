@@ -47,8 +47,8 @@ use Fugu::Signify 0.5.0;
 # a distfile itself, from a mirror host that carries the tree.
 use constant { CDN_HOST => 'cdn.openbsd.org', };
 
-# The share directory of the release keys. The commit that adds a key
-# is a trust decision, so a human adds each file.
+# The share directory of the release keys. A key here is a trust
+# anchor, so the commit that adds one states the proof of the file.
 use constant { KEYS_SHARE_DIR => 'share/fuguvm/signify', };
 
 # The whole-fetch bound of one download, in seconds. A set file of
