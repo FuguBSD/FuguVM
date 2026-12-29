@@ -804,7 +804,7 @@ SKIP: {
 # Save, restore, and the refusals, over a real backing chain
 SKIP: {
     my $has_qemu = `which qemu-img 2>/dev/null`;
-    skip 'qemu-img not installed', 12 unless $has_qemu;
+    skip 'qemu-img not installed', 13 unless $has_qemu;
 
     my $project = _cache_project();
     my $state_dir = "$project/.fuguvm/state";
@@ -813,7 +813,7 @@ SKIP: {
 
     my $source = "$project/source.qcow2";
     system('qemu-img', 'create', '-f', 'qcow2', $source, '16M') == 0
-	or skip 'cannot create a test disk image', 12;
+	or skip 'cannot create a test disk image', 13;
 
     # A snapshot of a standalone disk is not possible. Say so. Do
     # not crash.
