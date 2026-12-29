@@ -793,6 +793,40 @@ is(App::FuguVM::Config::DEFAULT_VERSION(), '7.8', 'DEFAULT_VERSION is 7.8');
     like($config->error, qr/console_port/, 'and error names the directive');
 }
 
+# The cpus directive: the default, an accepted value, and each refused
+# value. The loader sets no upper limit, because QEMU knows the host.
+{
+    my $tmpdir = tempdir(CLEANUP => 1);
+    my $homedir = tempdir(CLEANUP => 1);
+    local $ENV{HOME} = $homedir;
+    make_path("$tmpdir/.fuguvm/vms");
+
+    my $load = sub ($line) {
+	open my $fh, '>', "$tmpdir/.fuguvmrc" or die $!;
+	print $fh "vm \"build\" {\n$line}\n";
+	close $fh;
+	my $config = App::FuguVM::Config->new($tmpdir);
+	return ($config, $config->load_vm('build'));
+    };
+
+    is(App::FuguVM::Config::DEFAULT_CPUS(), 2, 'DEFAULT_CPUS is 2');
+
+    my ($config, $vm) = $load->('');
+    is($vm->{cpus}, 2, 'a block with no cpus line has 2 processors');
+
+    for my $good (1, 8, 128) {
+	($config, $vm) = $load->("    cpus $good\n");
+	is($vm->{cpus}, $good, "cpus $good loads");
+    }
+
+    for my $bad (0, -1, '02', '1.5', 'many', '4k') {
+	($config, $vm) = $load->("    cpus $bad\n");
+	is($vm, undef, "cpus $bad makes load_vm return undef");
+	like($config->error, qr/^VM 'build': cpus '\Q$bad\E'/,
+	    'and error names the directive and the value');
+    }
+}
+
 # The qemu_version directive: the project value, the global value,
 # undef, and the validation of the value
 {

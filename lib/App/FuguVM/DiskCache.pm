@@ -89,9 +89,9 @@ sub base_path ( $self, $key )
 #	Derive the cache key for a VM configuration:
 #	<version>-<arch>-<hash8>. The hash covers each input that
 #	shapes an installed disk, and it covers nothing else. Thus
-#	memory and port changes keep hitting the same entry. The
-#	record follows the install mode, because each mode shapes the
-#	disk with different inputs:
+#	memory, processor and port changes keep hitting the same
+#	entry. The record follows the install mode, because each mode
+#	shapes the disk with different inputs:
 #
 #	expect       version, arch, disk_size, the digest of
 #	             install.exp, the digest of the generation file

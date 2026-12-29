@@ -27,9 +27,12 @@ use v5.36;
 package App::FuguVM::Arch;
 
 my %TABLE = (
+
+	# The arm64 machine is the plain virt, with no option. An address
+	# limit on the machine is a memory limit on the guest.
 	arm64 => {
 		qemu_binary    => 'qemu-system-aarch64',
-		machine        => 'virt,highmem=off',
+		machine        => 'virt',
 		tcg_cpu        => 'cortex-a57',
 		host_machines  => [ 'aarch64', 'arm64' ],
 		firmware_paths => [

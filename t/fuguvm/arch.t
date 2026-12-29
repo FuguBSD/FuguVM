@@ -35,7 +35,8 @@ use_ok('App::FuguVM::Arch');
 {
 	my $arm64 = App::FuguVM::Arch->new('arm64');
 	is($arm64->qemu_binary, 'qemu-system-aarch64', 'arm64 QEMU binary');
-	is($arm64->machine, 'virt,highmem=off', 'arm64 machine type');
+	is($arm64->machine, 'virt',
+	    'the arm64 machine is the plain virt, with no address limit');
 	is($arm64->tcg_cpu, 'cortex-a57', 'arm64 TCG CPU model');
 
 	my $amd64 = App::FuguVM::Arch->new('amd64');

@@ -43,7 +43,9 @@ message and the table cannot disagree.
 =head2 name, qemu_binary, machine, tcg_cpu
 
 C<name> is the OpenBSD name of the architecture. C<qemu_binary> is
-the QEMU binary name. C<machine> is the C<-M> machine string.
+the QEMU binary name. C<machine> is the C<-M> machine string. The
+arm64 string is the plain C<virt>, with no option: an address limit on
+the machine is a memory limit on the guest.
 C<tcg_cpu> is the C<-cpu> model for software emulation.
 
 =head2 firmware_paths, firmware_glob

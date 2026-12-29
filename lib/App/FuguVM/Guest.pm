@@ -53,7 +53,11 @@ use constant {
 	EXIT_EXPECT_FAILED => 9,
 
 	MEMORY_DEFAULT => '1G',
-	CPU_COUNT      => 2,
+
+	# The processor count of the install boot. The installer selects
+	# the kernel by the processor count, so a fixed count makes one
+	# installed disk for every cpus value.
+	INSTALL_CPUS => 2,
 
 	# The port lock closes the window between the probe and the
 	# record of both ports. A probe is quick, so a long wait means
@@ -341,18 +345,7 @@ sub up ($self)
 		# pristine, and without the per-checkout SSH key. Thus the
 		# capture must know that QEMU is really gone. It must not
 		# assume it.
-		$log->info("Stopping installation VM...");
-		$self->_qmp_quit;
-		my $clean_exit = $self->_wait_exit(30);
-
-		if ( !$clean_exit ) {
-			$log->warning(
-"Installation VM did not exit on request, force stopping"
-			);
-			$self->_force_stop;
-			$self->_wait_exit(10);
-		}
-		$state->clear_vm_pid;
+		my $clean_exit = $self->_stop_install_boot;
 
 		# The runtime record stays: the restart below uses the
 		# same ports, and a sibling that resolves ports in this
@@ -1317,8 +1310,64 @@ sub _wait_exit ( $self, $timeout )
 	return Fugu::Process->wait_exit( $pid, $timeout );
 }
 
-# QEMU startup
+# $self->_stop_install_boot:
+#	Stop the QEMU of the install boot through QMP, and force the
+#	stop when QEMU does not exit on request. Return true when QEMU
+#	exited on request.
+#
+#	The method records how the boot ended. The state holds the
+#	running mark of the install boot, and a restart that fails
+#	would leave that mark with no process. The next 'up' would then
+#	read an unclean shutdown of a guest that stopped on request.
+sub _stop_install_boot ($self)
+{
+	my $log   = $self->{log};
+	my $state = $self->{state};
+
+	$log->info("Stopping installation VM...");
+	$self->_qmp_quit;
+	my $clean_exit = $self->_wait_exit(30);
+
+	if ( !$clean_exit ) {
+		$log->warning(
+"Installation VM did not exit on request, force stopping"
+		);
+		$self->_force_stop;
+		$self->_wait_exit(10);
+	}
+	$state->clear_vm_pid;
+
+	if ($clean_exit) {
+		$state->mark_clean_shutdown;
+	}
+	else {
+		$state->mark_unclean_shutdown;
+	}
+
+	return $clean_exit;
+}
+
+# $self->_start_qemu($boot_image):
+#	Start QEMU, and return its PID, or undef. A start that fails
+#	on any path leaves no PID file and no port record: this is the
+#	one place that clears them, so no exit of _spawn_qemu can keep
+#	one. _taken_ports counts each port record, so a record of a
+#	failed start would hold its ports until a stop.
 sub _start_qemu ( $self, $boot_image = undef )
+{
+	my $pid = $self->_spawn_qemu($boot_image);
+	return $pid if defined $pid;
+
+	$self->{state}->clear_vm_pid;
+	$self->{state}->clear_runtime;
+
+	return;
+}
+
+# $self->_spawn_qemu($boot_image):
+#	Build the QEMU command, spawn it, and prove the start. Return
+#	the PID, or undef. _start_qemu is the only caller.
+sub _spawn_qemu ( $self, $boot_image = undef )
 {
 	my $config = $self->{config};
 	my $state  = $self->{state};
@@ -1331,9 +1380,9 @@ sub _start_qemu ( $self, $boot_image = undef )
 	push @cmd, '-M', $arch->machine;
 	push @cmd, $self->_accel_args;
 
-	# Memory and CPU
-	push @cmd, '-m',   $config->{memory} // MEMORY_DEFAULT;
-	push @cmd, '-smp', CPU_COUNT;
+	# Memory and processors
+	push @cmd, '-m', $config->{memory} // MEMORY_DEFAULT;
+	push @cmd, $self->_smp_args($boot_image);
 
 	# EFI firmware of the architecture. Both machines boot through
 	# EFI, so a start without a firmware file cannot work. Fail
@@ -1397,31 +1446,59 @@ sub _start_qemu ( $self, $boot_image = undef )
 			return;
 		} );
 
+	# No live process in the wait is no start. A QEMU that refuses
+	# an argument can write its PID file and exit between two
+	# polls, so this path is a refused start also.
 	unless ( defined $pid ) {
 		$self->_dump_qemu_log($log_file);
 		return;
 	}
 
-	# Arm the crash detection: was_unclean_shutdown reports true
-	# when the state says running and the process is gone.
-	$state->mark_running;
-
-	# Make sure that QEMU accepts console connections before the
-	# installer tries to attach. A QEMU that exited at startup, for
-	# example with a bad accelerator or missing firmware, leaves the
-	# port closed. This check fails fast with the QEMU log, not with
-	# a long telnet timeout later.
-	if ( defined $boot_image
-		&& !$self->_wait_console_ready( $console_port, 30 ) )
-	{
+	# Make sure that QEMU serves the console, on each boot. A live
+	# PID does not prove the start: a QEMU that refuses an argument
+	# can write its PID file first, and it removes the file when it
+	# exits. One example is a processor count above the limit of
+	# the machine. QEMU writes the console greeting after the
+	# machine starts, so the greeting proves the start. This check
+	# fails fast with the QEMU log, and not with a long telnet or
+	# SSH timeout later.
+	#
+	# A start with no greeting is no start. It must leave no QEMU
+	# process and no record of a run. QEMU can be alive there: a
+	# console that stays silent to the end of the wait is one
+	# example.
+	if ( !$self->_wait_console_ready( $console_port, 30, $pid ) ) {
 		$self->{log}
-		    ->error( 'QEMU console port %d not listening after start',
+		    ->error( 'QEMU does not serve console port %d after start',
 			$console_port );
 		$self->_dump_qemu_log($log_file);
+
+		# The stop of a QEMU that is alive is a forced stop, and
+		# its guest can have run. Record it as _stop_unclean does,
+		# so the next 'up' checks the disk. A QEMU that is gone
+		# started no machine, so its exit is no unclean shutdown.
+		$state->mark_unclean_shutdown
+		    if Fugu::Process->is_alive($pid);
+		Fugu::Process->terminate( $pid, grace_period => 5 );
 		return;
 	}
 
+	# Arm the crash detection after the greeting only:
+	# was_unclean_shutdown reports true when the state says running
+	# and the process is gone. A start that failed is no run.
+	$state->mark_running;
+
 	return $pid;
+}
+
+# $self->_smp_args($boot_image):
+#	Return the QEMU processor arguments. The install boot takes
+#	INSTALL_CPUS, and each other boot takes the cpus directive. The
+#	configuration loader is the boundary of the directive.
+sub _smp_args ( $self, $boot_image = undef )
+{
+	return ( '-smp',
+		defined $boot_image ? INSTALL_CPUS : $self->{config}{cpus} );
 }
 
 # $self->_media_args($boot_image):
@@ -1470,11 +1547,15 @@ sub _serial_args ($self)
 		"tcp:$bind_address:$console_port,server,telnet,nowait" );
 }
 
-# $self->_wait_console_ready($port, $timeout):
+# $self->_wait_console_ready($port, $timeout, $pid):
 #	Wait until QEMU serves the console TCP port. Thus the telnet of
 #	the installer attaches to a live console. QEMU binds the port
 #	at startup, before the guest boots. Thus the wait is quick when
 #	QEMU is healthy, and bounded when it is not.
+#
+#	$pid is the QEMU process that the start read from the PID
+#	file. The wait stops when that process is gone. The PID file
+#	cannot tell: QEMU removes it at exit.
 #
 #	The probe holds one connection and reads the telnet greeting,
 #	which QEMU writes when it accepts a client. A connect alone
@@ -1482,7 +1563,7 @@ sub _serial_args ($self)
 #	console holds one connection. A probe that closes before QEMU
 #	accepts it stays in that queue, and the host then resets the
 #	telnet of the installer. After the greeting the queue is free.
-sub _wait_console_ready ( $self, $port, $timeout )
+sub _wait_console_ready ( $self, $port, $timeout, $pid )
 {
 	require IO::Select;
 	require IO::Socket::INET;
@@ -1494,7 +1575,16 @@ sub _wait_console_ready ( $self, $port, $timeout )
 			$sock //= $self->_console_socket($port);
 			if ( defined $sock ) {
 				my $greeted = _console_greets($sock);
-				return 'ready' if $greeted;
+
+				# A greeting is the proof only while the
+				# process is alive. An other QEMU can hold
+				# the same fixed port, and it answers the
+				# probe after this one exited.
+				if ($greeted) {
+					return Fugu::Process->is_alive($pid)
+					    ? 'ready'
+					    : 'gone';
+				}
 
 				# An end of file is a connection that QEMU
 				# dropped. Take a new one at the next call.
@@ -1505,10 +1595,7 @@ sub _wait_console_ready ( $self, $port, $timeout )
 			}
 
 			# Stop the wait early if QEMU already exited
-			my $qemu_pid = $self->{state}->get_vm_pid;
-			return 'gone'
-			    if defined $qemu_pid
-			    && !Fugu::Process->is_alive($qemu_pid);
+			return 'gone' if !Fugu::Process->is_alive($pid);
 
 			return;
 		} );
