@@ -20,7 +20,11 @@ use v5.36;
 package App::FuguVM::Proxy;
 
 use Fugu::Log;
-use Fugu::Proxy;
+
+# Release 0.5.7 of the library binds the listener to the loopback
+# address, and its readiness probe tells a refused connection from a
+# live port. An older library must fail here, with a version error.
+use Fugu::Proxy 0.5.7;
 
 our @ISA = ('Fugu::Proxy');
 
