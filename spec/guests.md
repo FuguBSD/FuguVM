@@ -96,6 +96,10 @@ ports tree verifies a distfile against `distinfo`.
   memory. Each boot of the installed guest must give it the `memory` value. The
   automatic disk layout of the installer reads the memory, so one cached image
   then serves every `memory` value.
+- **GST-ARCH-9** — A `vm` block must accept `memory <n>`, a decimal integer of 1
+  or more. The value can end with `M`, `G`, `m` or `g`, and the unit of a value
+  with no letter is the megabyte. The default must be 2048, and the loader must
+  refuse each other value.
 
 <a id="gst-fleet"></a>
 

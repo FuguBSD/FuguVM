@@ -173,6 +173,20 @@ sub load_vm ( $self, $name )
 		return;
 	}
 
+	# This loader is also the boundary of the memory directive. QEMU
+	# reads the value as a size in megabytes, or with an M or a G in
+	# each case.
+	# A value that QEMU refuses must fail here: the install boot
+	# takes a fixed memory, so QEMU would read the value only after
+	# the whole install.
+	if ( !_valid_memory( $vm->{memory} ) ) {
+		$self->{error} = sprintf(
+			"VM '%s': memory '%s' is not a decimal integer of 1"
+			    . " or more, with an optional M, G, m or g",
+			$name, $vm->{memory} );
+		return;
+	}
+
 	# This loader is also the boundary of the cpus directive. It sets
 	# no upper limit: the QEMU machine bounds the count, and QEMU
 	# reports a count above that limit.
@@ -376,6 +390,17 @@ sub _resolve_path ( $self, $value )
 sub error ($self)
 {
 	return $self->{error};
+}
+
+# _valid_memory($value):
+#	Report if a memory directive holds a decimal integer of 1 or
+#	more, with an optional M or G in each case, as QEMU reads it.
+#	The unit of a value with no letter is the megabyte.
+sub _valid_memory ($value)
+{
+	return 0 if !defined $value;
+
+	return $value =~ /^[1-9][0-9]*[MGmg]?\z/ ? 1 : 0;
 }
 
 # _valid_cpus($value):
