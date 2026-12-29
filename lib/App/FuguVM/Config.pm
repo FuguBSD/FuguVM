@@ -174,8 +174,8 @@ sub load_vm ( $self, $name )
 	}
 
 	# This loader is also the boundary of the cpus directive. It sets
-	# no upper limit: the host and the accelerator bound the count,
-	# and QEMU reports a count that they cannot give.
+	# no upper limit: the QEMU machine bounds the count, and QEMU
+	# reports a count above that limit.
 	if ( !_valid_cpus( $vm->{cpus} ) ) {
 		$self->{error} = sprintf(
 			"VM '%s': cpus '%s' is not a decimal integer of 1"

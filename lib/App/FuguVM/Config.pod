@@ -88,8 +88,8 @@ C<ssh_port>, C<console_port> and C<qemu_version>.
 
 C<cpus> is the processor count of the installed guest: a decimal
 integer of 1 or more, with no leading zero. The default is 2. The
-loader sets no upper limit, because the host and the accelerator bound
-the count, and QEMU reports a count that they cannot give.
+loader sets no upper limit, because the QEMU machine bounds the count,
+and QEMU reports a count above that limit.
 
 C<ssh_port> and C<console_port> take a decimal number from 1 to
 65535, or the word C<auto>. The defaults are 2222 and 4444. With
