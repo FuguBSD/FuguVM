@@ -242,10 +242,14 @@ OpenBSD host included, uses TCG software emulation. C<host> CPU
 passthrough pairs with hardware acceleration, and the TCG model of
 the architecture pairs with TCG.
 
-The install boot has two processors always. The installer selects the
-kernel by the processor count, so a fixed count makes one installed
-disk for every C<cpus> value. Each boot of the installed guest takes
-the C<cpus> value of the configuration.
+The install boot has 2048 megabytes of memory and two processors
+always. The automatic disk layout of the installer reads the memory:
+on a large disk it gives more space to swap and to F</var> when the
+memory is larger. The installer selects the kernel by the processor
+count. The two fixed values therefore make one installed disk for
+every C<memory> value and every C<cpus> value. Each boot of the
+installed guest takes the C<memory> value and the C<cpus> value of the
+configuration.
 
 A live process does not prove a start. QEMU can write its PID file,
 then refuse an argument and exit: a processor count above the limit of

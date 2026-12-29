@@ -83,8 +83,15 @@ C<arch> selects the guest architecture: C<amd64> or C<arm64>. The
 default is C<arm64>. The comparison is case sensitive, so C<AMD64> is
 an unknown value. This loader is the boundary of the directive: it
 validates the value one time, and no module downstream repeats the
-check. The same rule applies to C<cpus>, C<bind_address>,
+check. The same rule applies to C<memory>, C<cpus>, C<bind_address>,
 C<ssh_port>, C<console_port> and C<qemu_version>.
+
+C<memory> is the memory of the installed guest, as QEMU reads it: a
+decimal integer of 1 or more, with an optional C<M>, C<G>, C<m> or
+C<g>. The unit of a value with no letter is the megabyte. The default
+is 2048. The loader refuses each other value, and it sets no upper
+limit. The install boot takes a fixed memory, so QEMU reads the value
+only after the install, and a bad value must not reach that point.
 
 C<cpus> is the processor count of the installed guest: a decimal
 integer of 1 or more, with no leading zero. The default is 2. The

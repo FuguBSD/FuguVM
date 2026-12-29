@@ -97,7 +97,9 @@ edit to a comment changes the key.
 
 The memory settings, the processor count and the port settings do not
 shape the disk, and the key intentionally excludes them. Thus a change
-to these settings hits the same entry.
+to these settings hits the same entry. The install boot of
+L<App::FuguVM::Guest> takes a fixed memory and a fixed processor
+count, because the installer reads both.
 
 =head2 Snapshots
 

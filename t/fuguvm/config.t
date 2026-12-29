@@ -793,6 +793,41 @@ is(App::FuguVM::Config::DEFAULT_VERSION(), '7.8', 'DEFAULT_VERSION is 7.8');
     like($config->error, qr/console_port/, 'and error names the directive');
 }
 
+# The memory directive: the default, each accepted form, and each
+# refused value. QEMU reads a number of megabytes, and a number with
+# an M or a G in each case. A value that QEMU refuses must not reach
+# an install.
+{
+    my $tmpdir = tempdir(CLEANUP => 1);
+    my $homedir = tempdir(CLEANUP => 1);
+    local $ENV{HOME} = $homedir;
+    make_path("$tmpdir/.fuguvm/vms");
+
+    my $load = sub ($line) {
+	open my $fh, '>', "$tmpdir/.fuguvmrc" or die $!;
+	print $fh "vm \"build\" {\n$line}\n";
+	close $fh;
+	my $config = App::FuguVM::Config->new($tmpdir);
+	return ($config, $config->load_vm('build'));
+    };
+
+    my ($config, $vm) = $load->('');
+    is($vm->{memory}, 2048,
+	'a block with no memory line has 2048 megabytes');
+
+    for my $good (512, 16384, '2048M', '8G', '512m', '1g') {
+	($config, $vm) = $load->("    memory $good\n");
+	is($vm->{memory}, $good, "memory $good loads");
+    }
+
+    for my $bad (0, -1, '02048', '1.5G', 'lots', '4GB', '512k', '1T', 'G') {
+	($config, $vm) = $load->("    memory $bad\n");
+	is($vm, undef, "memory $bad makes load_vm return undef");
+	like($config->error, qr/^VM 'build': memory '\Q$bad\E'/,
+	    'and error names the directive and the value');
+    }
+}
+
 # The cpus directive: the default, an accepted value, and each refused
 # value. The loader sets no upper limit, because QEMU knows the host.
 {
