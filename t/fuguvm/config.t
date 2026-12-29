@@ -13,7 +13,7 @@ use_ok('App::FuguVM::Config');
 # Test constants
 is(App::FuguVM::Config::DEFAULT_MEMORY(), 2048, 'DEFAULT_MEMORY is 2048');
 is(App::FuguVM::Config::DEFAULT_SSH_PORT(), 2222, 'DEFAULT_SSH_PORT is 2222');
-is(App::FuguVM::Config::DEFAULT_VERSION(), '7.8', 'DEFAULT_VERSION is 7.8');
+is(App::FuguVM::Config::DEFAULT_VERSION(), '8.0', 'DEFAULT_VERSION is 8.0');
 
 # Test find_project_root returns undef when not in project
 {
@@ -76,7 +76,7 @@ is(App::FuguVM::Config::DEFAULT_VERSION(), '7.8', 'DEFAULT_VERSION is 7.8');
     is($vm->{name}, 'test', 'VM name set from block name');
     is($vm->{memory}, 4096, 'VM memory parsed');
     is($vm->{ssh_port}, 3333, 'VM ssh_port parsed');
-    is($vm->{version}, '7.8', 'VM version has default');
+    is($vm->{version}, '8.0', 'VM version has default');
 }
 
 # Test VM config loading from a file of its own under vms/, the layout

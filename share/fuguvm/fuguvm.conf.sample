@@ -58,7 +58,7 @@ ssh_pubkey ssh-ed25519 AAAA... user@host
 #
 # vm "default" {
 #     arch         arm64
-#     version      7.8
+#     version      8.0
 #     memory       2048
 #     cpus         2
 #     disk_size    8G
@@ -70,9 +70,9 @@ ssh_pubkey ssh-ed25519 AAAA... user@host
 #     # overlay an existing image instead of an installation. The two
 #     # directives contradict each other. See fuguvm(7).
 #     # autoinstall  install.conf
-#     # base_disk    ~/images/openbsd-78-amd64.qcow2
+#     # base_disk    ~/images/openbsd-80-amd64.qcow2
 #
 #     # Optional: the file whose first line is the root password of
 #     # the image, for the SSH key setup outside the default install.
-#     # root_password_file ~/images/openbsd-78.pass
+#     # root_password_file ~/images/openbsd-80.pass
 # }

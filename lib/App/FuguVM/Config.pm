@@ -39,7 +39,7 @@ use constant {
 	DEFAULT_SSH_PORT     => 2222,
 	DEFAULT_CONSOLE_PORT => 4444,
 	DEFAULT_BIND_ADDRESS => '127.0.0.1',
-	DEFAULT_VERSION      => '7.8',
+	DEFAULT_VERSION      => '8.0',
 
 	# The word that makes a port directive take a free host port.
 	# This constant is the one home of the word.

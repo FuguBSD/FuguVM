@@ -1432,7 +1432,7 @@ EOF
 # Default OpenBSD VM
 
 arch = arm64
-version = 7.8
+version = 8.0
 memory = 2048
 cpus = 2
 disk_size = 8G
