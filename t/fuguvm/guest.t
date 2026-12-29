@@ -415,8 +415,6 @@ SKIP: {
 # leaves its probe in that queue, and the host then resets the telnet
 # of the installer.
 {
-	package StubPidState { sub get_vm_pid ($) { return } }
-
 	require IO::Socket::INET;
 	require POSIX;
 	my $listen = sub {
@@ -425,13 +423,12 @@ SKIP: {
 		    Proto => 'tcp', Listen => 1) // die "listen: $!";
 	};
 
-	my $vm = App::FuguVM::Guest->new(
-	    config => {}, state => bless({}, 'StubPidState'));
+	my $vm = App::FuguVM::Guest->new(config => {});
 
 	# QEMU before its main loop runs: the port listens, and nothing
 	# accepts
 	my $idle = $listen->();
-	ok(!$vm->_wait_console_ready($idle->sockport, 1),
+	ok(!$vm->_wait_console_ready($idle->sockport, 1, $$),
 	    '_wait_console_ready refuses a port that accepts no client');
 	close $idle;
 
@@ -446,14 +443,138 @@ SKIP: {
 		sleep 30;
 		POSIX::_exit(0);
 	}
-	ok($vm->_wait_console_ready($port, 5),
+	ok($vm->_wait_console_ready($port, 5, $$),
 	    'it takes a console that writes the greeting');
 	kill 'TERM', $pid;
 	waitpid $pid, 0;
 
 	close $console;
-	ok(!$vm->_wait_console_ready($port, 1),
+	ok(!$vm->_wait_console_ready($port, 1, $$),
 	    'and it refuses a port that nothing listens on');
+
+	# A QEMU that exits at start removes its PID file. Only the PID
+	# that the start read can tell that the process is gone, and the
+	# wait must then stop before its timeout.
+	my $gone = fork // die "fork: $!";
+	POSIX::_exit(0) if $gone == 0;
+	waitpid $gone, 0;
+
+	my $silent = $listen->();
+	my $began = time;
+	ok(!$vm->_wait_console_ready($silent->sockport, 30, $gone),
+	    'it refuses a console whose QEMU process is gone');
+	cmp_ok(time - $began, '<', 10, 'and it stops before the timeout');
+	close $silent;
+}
+
+# The start of QEMU, with no QEMU. The spawn is a stub that records the
+# command and writes the PID file, as QEMU does. The PID is the PID of
+# a child that sleeps, so the test can see a stop. The console wait is
+# a stub also, and it records its arguments.
+{
+	require App::FuguVM::State;
+	require POSIX;
+
+	my (@cmd, @waits, @children, $state);
+	my $greets = 1;
+	no warnings qw(redefine once);
+	local *App::FuguVM::Guest::_find_efi_firmware =
+	    sub ($) { return { code => '/firmware/code.fd' } };
+	local *Fugu::Process::spawn_command = sub ($, %args) {
+		@cmd = @{ $args{cmd} };
+		my $child = fork // die "fork: $!";
+		if ($child == 0) {
+			sleep 60;
+			POSIX::_exit(0);
+		}
+		push @children, $child;
+		$state->vm_pidfile->write_pid($child);
+		return { success => 1 };
+	};
+	my $exits = 0;
+	local *App::FuguVM::Guest::_wait_console_ready = sub ($, @args) {
+		push @waits, [@args[0, 2]];
+
+		# A QEMU that refuses its arguments exits in the wait
+		if ($exits) {
+			kill 'KILL', $args[2];
+			waitpid $args[2], 0;
+		}
+		return $greets;
+	};
+
+	# A guest with a state of its own
+	my $guest = sub {
+		my $root = tempdir(CLEANUP => 1);
+		$state = App::FuguVM::State->new("$root/state", 'default');
+		$state->set_runtime(
+		    accel => 'tcg', ssh_port => 2299, console_port => 4499);
+		return App::FuguVM::Guest->new(
+			config => {
+				name => 'default', arch => 'arm64',
+				memory => 2048, cpus => 8,
+				bind_address => '127.0.0.1',
+			},
+			state => $state,
+			log   => TestLog->new,
+		);
+	};
+
+	# The value of one QEMU option of the recorded command
+	my $option = sub ($name) {
+		my ($at) = grep { $cmd[$_] eq $name } 0 .. $#cmd;
+		return defined $at ? $cmd[$at + 1] : undef;
+	};
+
+	my $vm = $guest->();
+	is($vm->_start_qemu('/cache/miniroot.img'), $children[-1],
+	    'the install boot starts');
+	is($option->('-smp'), 2,
+	    'and the boot image reaches the processor arguments');
+	ok($state->data->{running}, 'a start with a greeting marks the run');
+
+	$vm = $guest->();
+	is($vm->_start_qemu, $children[-1], 'an installed boot starts');
+	is($option->('-smp'), 8, 'and it takes the cpus directive');
+
+	# The greeting proves the start. A QEMU that refuses its
+	# arguments can write the PID file first, on each boot.
+	is_deeply(\@waits,
+	    [[4499, $children[0]], [4499, $children[1]]],
+	    'each boot waits for the console, with the PID of the start');
+
+	# A start with no greeting is no start. It must leave no
+	# process, no PID file, no running mark, and no port record. A
+	# QEMU that is alive there gets a forced stop, and the state
+	# records that stop.
+	$greets = 0;
+	$vm = $guest->();
+	is($vm->_start_qemu, undef,
+	    'an installed boot with no greeting is no start');
+	like(join("\n", @{ $vm->{log}{errors} }), qr/console port/,
+	    'and the message names the console port');
+	ok(!Fugu::Process->is_alive($children[-1]),
+	    'the QEMU process of that start is gone');
+	is($state->get_vm_pid, undef, 'the PID file is gone');
+	ok(!$state->data->{running}, 'the state holds no running mark');
+	is_deeply($state->get_runtime, {}, 'and the port record is gone');
+	ok($state->was_unclean_shutdown,
+	    'the forced stop of a live QEMU is an unclean shutdown');
+
+	# A QEMU that exits by itself started no machine. That exit is
+	# no unclean shutdown, and the state must not say "running".
+	$exits = 1;
+	$vm = $guest->();
+	is($vm->_start_qemu, undef, 'a QEMU that exits in the wait is no start');
+	ok(!$state->data->{running}, 'the state holds no running mark');
+	ok(!$state->was_unclean_shutdown,
+	    'and the next command reads no unclean shutdown');
+	is($state->get_vm_pid, undef, 'the PID file is gone here also');
+
+	for my $child (@children) {
+		kill 'TERM', $child;
+		waitpid $child, 0;
+	}
 }
 
 # The bind address and the connect address

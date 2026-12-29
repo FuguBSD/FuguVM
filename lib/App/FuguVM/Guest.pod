@@ -245,8 +245,22 @@ the architecture pairs with TCG.
 The install boot has two processors always. The installer selects the
 kernel by the processor count, so a fixed count makes one installed
 disk for every C<cpus> value. Each boot of the installed guest takes
-the C<cpus> value of the configuration. A count that the host cannot
-give makes QEMU exit at the start, and the tool prints the QEMU log.
+the C<cpus> value of the configuration.
+
+A live process does not prove a start. QEMU can write its PID file,
+then refuse an argument and exit: a processor count above the limit of
+the QEMU machine is one example. QEMU writes the greeting of the serial
+console after the machine starts. Each boot therefore waits for that
+greeting, and it stops the wait when the QEMU process is gone. C<up>
+and C<start> then stop with an error, and the tool prints the QEMU
+log.
+
+A start with no greeting is no start, and it leaves no QEMU process,
+no PID file, and no port record. The state takes its running mark
+after the greeting only, so a QEMU that exits by itself is no unclean
+shutdown. A QEMU that is alive at the end of the wait gets a forced
+stop. The state records that stop as unclean, so the next C<up> checks
+the disk.
 
 A disk belongs to one architecture for its whole life. C<up> and
 C<start> stop with an error when the state records an other
