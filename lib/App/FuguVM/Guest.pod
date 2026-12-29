@@ -281,6 +281,12 @@ the model of the architecture. A state with no record is from a tool
 that knew C<virtio-net-pci> only, so an arm64 disk of that tool stops
 here, and an amd64 disk passes.
 
+A destroy does not repair an imported disk, because the tool restores
+the same C<base_disk> image from the cache. The message of the import
+mode therefore names the interface that the image must configure, and
+it names C<fuguvm cache clear>, which removes the write-once entry of
+the old image.
+
 =head1 SHUTDOWN
 
 A shutdown syncs the guest filesystems first, then asks the guest to

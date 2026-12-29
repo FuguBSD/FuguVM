@@ -86,8 +86,9 @@ ports tree verifies a distfile against `distinfo`.
   every `cpus` value.
 - **GST-ARCH-6** — The `arch` value must select the network device model. An
   arm64 guest must take `e1000e`, and an amd64 guest must take `virtio-net-pci`.
-  The arm64 kernel of OpenBSD corrupts the shared ring of a virtio device, and
-  `e1000e` has no shared ring.
+  The arm64 kernel of OpenBSD corrupts the shared ring of a virtio device.
+  `e1000e` holds each ring index in a device register, and the guest writes a
+  register with one store.
 - **GST-ARCH-7** — The state must record the network device model of an
   installed disk. `up` and `start` must refuse a disk of an other model. A state
   with no record holds a `virtio-net-pci` disk.

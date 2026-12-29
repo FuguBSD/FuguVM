@@ -141,10 +141,13 @@ The network of the guest then stops, and the console says
 .Dq device needs reset .
 The
 .Li e1000e
-device has no such ring.
+device holds each ring index in a device register, and the guest
+writes a register with one store.
 The disk of each guest stays a virtio device.
-An install script that reads that console line stops at once with
-status 1, and it names the cause.
+An install script that reads that console line stops at once and
+names the cause, and
+.Cm up
+exits with status 9.
 .Pp
 An installed disk belongs to one network device, because the installer
 names the interface file after it.
@@ -160,6 +163,11 @@ An imported arm64 image must configure
 .Li em0
 itself, in
 .Pa /etc/hostname.em0 .
+.Cm destroy
+does not repair an imported image, because the tool restores the same
+image from the cache.
+Correct the image, and remove its write-once cache entry with
+.Cm cache clear .
 .Pp
 With
 .Ic qemu_version ,

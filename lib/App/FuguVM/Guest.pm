@@ -1981,6 +1981,18 @@ sub _check_installed_disk ($self)
 	$log->error(
 "The disk of '$config->{name}' configures the $on_disk network device, and an $config->{arch} guest now takes $device"
 	);
+
+	# A destroy restores the same imported image from the cache, so
+	# it repairs nothing. The image itself must change, and its
+	# cache entry must go, because an entry is write-once.
+	if ( ( $config->{install_mode} // '' ) eq 'import' ) {
+		$log->error( 'The base_disk image must configure %s.',
+			$self->_arch->net_interface );
+		$log->error(  "Correct the image. Then run 'fuguvm destroy',"
+			    . " 'fuguvm cache clear', and 'fuguvm up'." );
+		return 0;
+	}
+
 	$log->error("Run 'fuguvm destroy' to rebuild the VM.");
 
 	return 0;

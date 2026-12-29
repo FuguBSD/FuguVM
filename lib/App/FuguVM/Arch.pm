@@ -34,11 +34,14 @@ my %TABLE = (
 	# The network device is e1000e. The arm64 kernel of OpenBSD stores
 	# the index of a virtio ring as two byte stores, and QEMU reads the
 	# index between them. The ring then breaks, and the guest loses
-	# its network. e1000e is register-driven, so it has no such ring.
+	# its network. e1000e holds each ring index in a device register,
+	# and the guest writes a register with one store. The guest names
+	# the device em0.
 	arm64 => {
 		qemu_binary    => 'qemu-system-aarch64',
 		machine        => 'virt',
 		net_device     => 'e1000e',
+		net_interface  => 'em0',
 		tcg_cpu        => 'cortex-a57',
 		host_machines  => [ 'aarch64', 'arm64' ],
 		firmware_paths => [
@@ -55,6 +58,7 @@ my %TABLE = (
 		qemu_binary    => 'qemu-system-x86_64',
 		machine        => 'q35',
 		net_device     => 'virtio-net-pci',
+		net_interface  => 'vio0',
 		tcg_cpu        => 'qemu64',
 		host_machines  => [ 'x86_64', 'amd64' ],
 		firmware_paths => [
@@ -128,6 +132,14 @@ sub tcg_cpu ($self)
 sub net_device ($self)
 {
 	return $self->{net_device};
+}
+
+# $arch->net_interface:
+#	Return the name that an OpenBSD guest gives to the network
+#	device. A diagnostic names it.
+sub net_interface ($self)
+{
+	return $self->{net_interface};
 }
 
 # $arch->firmware_paths:

@@ -40,7 +40,7 @@ C<AMD64> is an unknown value.
 Return the supported names, sorted. A diagnostic names them, so the
 message and the table cannot disagree.
 
-=head2 name, qemu_binary, machine, tcg_cpu, net_device
+=head2 name, qemu_binary, machine, tcg_cpu, net_device, net_interface
 
 C<name> is the OpenBSD name of the architecture. C<qemu_binary> is
 the QEMU binary name. C<machine> is the C<-M> machine string. The
@@ -52,9 +52,13 @@ C<net_device> is the QEMU model of the network device: C<e1000e> for
 arm64, and C<virtio-net-pci> for amd64. The arm64 kernel of OpenBSD
 stores the index of a virtio ring as two byte stores, and QEMU reads
 the index between them. The ring then breaks, and the guest loses its
-network. C<e1000e> is register-driven, so it has no such ring. The
-installer names the interface file after the device, C<em0> or
-C<vio0>, so an installed disk belongs to one model.
+network. C<e1000e> holds each ring index in a device register, and
+the guest writes a register with one store.
+
+C<net_interface> is the name that an OpenBSD guest gives to the
+device: C<em0> for arm64, and C<vio0> for amd64. The installer names
+the interface file after it, so an installed disk belongs to one
+model.
 
 =head2 firmware_paths, firmware_glob
 
