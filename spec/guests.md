@@ -12,6 +12,8 @@ lifecycle, the hosts, and the target design of the open work.
   interaction, driven by the expect scripts and the miniroot.
 - **GST-INSTALL-2** — A project must describe its guests in one `.fuguvmrc` at
   its root.
+- **GST-INSTALL-3** — An install script must stop with status 1 when the console
+  shows `device needs reset`. It must write one line that names the cause.
 
 <a id="gst-cache"></a>
 
@@ -82,6 +84,14 @@ ports tree verifies a distfile against `distinfo`.
   boot of the installed guest must give it the `cpus` count. The installer
   selects the kernel by the processor count, so one cached image then serves
   every `cpus` value.
+- **GST-ARCH-6** — The `arch` value must select the network device model. An
+  arm64 guest must take `e1000e`, and an amd64 guest must take `virtio-net-pci`.
+  The arm64 kernel of OpenBSD corrupts the shared ring of a virtio device.
+  `e1000e` holds each ring index in a device register, and the guest writes a
+  register with one store.
+- **GST-ARCH-7** — The state must record the network device model of an
+  installed disk. `up` and `start` must refuse a disk of an other model. A state
+  with no record holds a `virtio-net-pci` disk.
 
 <a id="gst-fleet"></a>
 

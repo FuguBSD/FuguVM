@@ -59,6 +59,10 @@ use constant {
 	# installed disk for every cpus value.
 	INSTALL_CPUS => 2,
 
+	# The network device model of a disk whose state holds no
+	# record. Each tool that wrote no record knew this model only.
+	LEGACY_NET_DEVICE => 'virtio-net-pci',
+
 	# The port lock closes the window between the probe and the
 	# record of both ports. A probe is quick, so a long wait means
 	# a wedged holder, and the probe then runs without the lock.
@@ -92,7 +96,7 @@ sub up ($self)
 	# any other work starts.
 	return EXIT_CONFIG_ERROR if !$self->_require_qemu;
 
-	return EXIT_ERROR if !$self->_check_installed_arch;
+	return EXIT_ERROR if !$self->_check_installed_disk;
 
 	# Check if the VM already runs
 	if ( $self->_is_running ) {
@@ -337,7 +341,8 @@ sub up ($self)
 			}
 		}
 
-		$state->mark_installed( $config->{arch} );
+		$state->mark_installed( $config->{arch},
+			$self->_arch->net_device );
 		$log->info("Installation complete");
 
 		# Stop the VM gracefully through QMP. The image cache
@@ -489,7 +494,7 @@ sub _cache_restore ( $self, $cache, $key )
 	# that the installer would have written comes from the metadata
 	# of the base. The later SSH key install authenticates with the
 	# root password. That password is baked into the image.
-	$state->mark_installed( $config->{arch} );
+	$state->mark_installed( $config->{arch}, $self->_arch->net_device );
 	my $password = $hit->{meta}{root_password};
 	$state->set_root_password($password) if defined $password;
 	$state->data->{cached_from} = $key;
@@ -780,7 +785,7 @@ sub start ($self)
 
 	return EXIT_CONFIG_ERROR if !$self->_require_qemu;
 
-	return EXIT_ERROR if !$self->_check_installed_arch;
+	return EXIT_ERROR if !$self->_check_installed_disk;
 
 	if ( $self->_is_running ) {
 		$log->error("VM '$config->{name}' is already running");
@@ -1525,12 +1530,16 @@ sub _media_args ( $self, $boot_image = undef )
 #	accessors serve a running guest only, and QEMU does not run
 #	yet. The forwarded port binds to the configured host address,
 #	and the default is loopback.
+#	The device model comes from the architecture table.
 sub _network_args ($self)
 {
 	my $bind_address = $self->bind_address;
 	my $ssh_port     = $self->{state}->get_runtime->{ssh_port};
 
-	return ( '-device', 'virtio-net-pci,netdev=net0', '-netdev',
+	return (
+		'-device',
+		$self->_arch->net_device . ',netdev=net0',
+		'-netdev',
 		"user,id=net0,hostfwd=tcp:$bind_address:" . "$ssh_port-:22",
 	);
 }
@@ -1937,23 +1946,56 @@ sub _lock_ports ($self)
 	return;
 }
 
-# $self->_check_installed_arch:
-#	Report if the configured architecture matches the installed
-#	disk, once for up and start. A disk belongs to one
-#	architecture, so a changed directive must not start the wrong
-#	QEMU on an existing disk. An absent record cannot prove a
-#	difference, so the check passes.
-sub _check_installed_arch ($self)
+# $self->_check_installed_disk:
+#	Report if the configured architecture and its network device
+#	model match the installed disk, once for up and start. A disk
+#	belongs to one architecture, so a changed directive must not
+#	start the wrong QEMU on an existing disk. An absent
+#	architecture record cannot prove a difference, so that part
+#	passes.
+#
+#	A disk belongs to one network device model also: the installer
+#	names the interface file after the device. An installed disk
+#	with no record holds LEGACY_NET_DEVICE.
+sub _check_installed_disk ($self)
 {
 	my $config = $self->{config};
+	my $state  = $self->{state};
+	my $log    = $self->{log};
 
-	my $installed = $self->{state}->get_installed_arch;
-	return 1 if !defined $installed || $installed eq $config->{arch};
-
-	$self->{log}->error(
+	my $installed = $state->get_installed_arch;
+	if ( defined $installed && $installed ne $config->{arch} ) {
+		$log->error(
 "The disk of '$config->{name}' holds an $installed installation, not $config->{arch}"
+		);
+		$log->error("Run 'fuguvm destroy' to rebuild the VM.");
+		return 0;
+	}
+
+	return 1 if !$state->is_installed;
+
+	my $device  = $self->_arch->net_device;
+	my $on_disk = $state->get_installed_net_device // LEGACY_NET_DEVICE;
+	return 1 if $on_disk eq $device;
+
+	$log->error(
+"The disk of '$config->{name}' configures the $on_disk network device, and an $config->{arch} guest now takes $device"
 	);
-	$self->{log}->error("Run 'fuguvm destroy' to rebuild the VM.");
+
+	# A destroy restores the same imported image from the cache, so
+	# it repairs nothing. The image itself must change, and its
+	# cache entry must go, because an entry is write-once.
+	if ( ( $config->{install_mode} // '' ) eq 'import' ) {
+		$log->error( 'The base_disk image must configure %s.',
+			$self->_arch->net_interface );
+		$log->error(  "Correct the image. Then run 'fuguvm destroy',"
+			    . " 'fuguvm cache clear', and 'fuguvm up'." );
+		$log->error(  "'fuguvm cache clear' removes each cached image"
+			    . ' and each mirror download.' );
+		return 0;
+	}
+
+	$log->error("Run 'fuguvm destroy' to rebuild the VM.");
 
 	return 0;
 }

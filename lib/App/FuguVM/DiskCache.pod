@@ -58,8 +58,11 @@ each mode shapes the disk with different inputs:
 =item expect
 
 The OpenBSD version, the architecture, the disk size, the mode, the
-contents of the F<install.exp> script that L<App::FuguVM::Console>
-resolves, and the contents of F<share/fuguvm/cache-generation>.
+network device model of the architecture, the contents of the
+F<install.exp> script that L<App::FuguVM::Console> resolves, and the
+contents of F<share/fuguvm/cache-generation>. The installer names the
+interface file after the network device, so the model shapes the
+disk.
 
 =item autoinstall
 
@@ -77,6 +80,8 @@ script digest, and an imported entry survives a change to a shipped
 expect script. An overlay inherits the virtual size of its base, so
 the record holds no disk size either, and each host of a fleet
 derives one key.
+No install named an interface, so the record holds no network device
+model. An imported arm64 image must configure C<em0> itself.
 
 =back
 

@@ -85,6 +85,26 @@ my %CONFIG = (
 		$key, 'and an explicit verify yes reads as the default' );
 }
 
+# The network device model shapes an installed disk: the installer
+# names the interface file after it. An import runs no install, so the
+# model does not shape an imported entry.
+{
+	my $tmp   = tempdir( CLEANUP => 1 );
+	my $cache = App::FuguVM::DiskCache->new($tmp);
+
+	my %import     = ( %CONFIG, install_mode => 'import' );
+	my $key        = $cache->key( \%CONFIG );
+	my $import_key = $cache->key( \%import );
+
+	no warnings 'redefine';
+	local *App::FuguVM::Arch::net_device = sub ($) { 'other-device' };
+
+	isnt( $cache->key( \%CONFIG ),
+		$key, 'the network device model rotates an install key' );
+	is( $cache->key( \%import ), $import_key,
+		'and it does not rotate an import key' );
+}
+
 # The record of each install mode. A configuration without an
 # install_mode reads as the expect mode, so a hand-built test
 # configuration behaves like a loaded one.

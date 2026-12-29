@@ -180,11 +180,16 @@ use_ok('App::FuguVM::Guest');
 
 	my $root = tempdir(CLEANUP => 1);
 	my $state = App::FuguVM::State->new("$root/state", 'default');
-	$state->mark_installed('arm64');
+	$state->mark_installed('arm64', 'e1000e');
 
 	my $log = TestLog->new;
 	my $vm = App::FuguVM::Guest->new(
-		config => { name => 'default', arch => 'amd64' },
+		# The cache directory is private. A check that fails to
+		# stop up must not reach the cache of the operator.
+		config => {
+			name => 'default', arch => 'amd64',
+			cache_dir => "$root/cache",
+		},
 		state  => $state,
 		log    => $log,
 	);
@@ -194,6 +199,102 @@ use_ok('App::FuguVM::Guest');
 	    'and the message names the remedy');
 	is($vm->start, App::FuguVM::Guest::EXIT_ERROR(),
 	    'start stops the same way');
+}
+
+# A disk belongs to one network device model: up and start stop when
+# the state records an other one. A state with no record is from a
+# tool that knew the virtio device only.
+{
+	require App::FuguVM::State;
+
+	my $bindir = tempdir(CLEANUP => 1);
+	for my $binary (qw(qemu-system-aarch64 qemu-system-x86_64)) {
+		open my $fh, '>', "$bindir/$binary"
+		    or die "Cannot write $binary: $!";
+		print $fh "#!/bin/sh\n";
+		close $fh;
+		chmod 0755, "$bindir/$binary"
+		    or die "Cannot chmod $binary: $!";
+	}
+	local $ENV{PATH} = $bindir;
+
+	# $record is the stored model, or undef for a state that an
+	# older tool wrote
+	my $guest = sub ($arch, $record) {
+		my $root = tempdir(CLEANUP => 1);
+		my $state = App::FuguVM::State->new("$root/state", 'default');
+		$state->mark_installed($arch, $record);
+		if (!defined $record) {
+			delete $state->data->{installed_net_device};
+			$state->save;
+		}
+		return App::FuguVM::Guest->new(
+			# The cache directory is private, as above
+			config => {
+				name => 'default', arch => $arch,
+				cache_dir => "$root/cache",
+			},
+			state  => $state,
+			log    => TestLog->new,
+		);
+	};
+
+	for my $case (['arm64', undef], ['arm64', 'virtio-net-pci'],
+	    ['amd64', 'e1000e']) {
+		my ($arch, $record) = @$case;
+		my $what = "$arch disk with " . ($record // 'no record');
+		my $vm = $guest->($arch, $record);
+
+		ok(!$vm->_check_installed_disk, "the check refuses an $what");
+		my $errors = join("\n", @{ $vm->{log}{errors} });
+		like($errors, qr/network device/, 'the message names the cause');
+		like($errors, qr/fuguvm destroy/, 'and the remedy');
+		is($vm->up, App::FuguVM::Guest::EXIT_ERROR(),
+		    "up stops on an $what");
+
+		# A guest with no disk fails the start also. Only the
+		# message proves that this check stopped it.
+		$vm->{log} = TestLog->new;
+		is($vm->start, App::FuguVM::Guest::EXIT_ERROR(),
+		    'and start stops the same way');
+		like(join("\n", @{ $vm->{log}{errors} }), qr/network device/,
+		    'with the same cause');
+	}
+
+	for my $case (['arm64', 'e1000e'], ['amd64', undef],
+	    ['amd64', 'virtio-net-pci']) {
+		my ($arch, $record) = @$case;
+		my $vm = $guest->($arch, $record);
+		ok($vm->_check_installed_disk, "the check passes an $arch disk with "
+		    . ($record // 'no record'));
+		is_deeply($vm->{log}{errors} // [], [], 'with no message');
+	}
+
+	# An imported image keeps its configuration. A destroy restores
+	# the same image from the cache, so it repairs nothing.
+	my $imported = $guest->('arm64', undef);
+	$imported->{config}{install_mode} = 'import';
+	ok(!$imported->_check_installed_disk,
+	    'the check refuses an imported arm64 disk with no record');
+	my $remedy = join("\n", @{ $imported->{log}{errors} });
+	like($remedy, qr/base_disk image must configure em0/,
+	    'the message names the interface that the image must configure');
+	like($remedy, qr/removes each cached image and each mirror download/,
+	    'the message says what the cache command removes');
+	like($remedy, qr/fuguvm cache clear/,
+	    'and the cache entry that holds the old image');
+	unlike($remedy, qr/to rebuild the VM/,
+	    'and not a remedy that repairs nothing');
+
+	# A state with no installed disk has no model to compare
+	my $fresh = App::FuguVM::Guest->new(
+		config => { name => 'default', arch => 'arm64' },
+		state  => App::FuguVM::State->new(
+		    tempdir(CLEANUP => 1) . '/state', 'default'),
+		log    => TestLog->new,
+	);
+	ok($fresh->_check_installed_disk,
+	    'the check passes a guest with no installed disk');
 }
 
 # status reports the configured architecture
@@ -268,7 +369,7 @@ use_ok('App::FuguVM::Guest');
 # These are the parts of `up` that do not need a running QEMU.
 SKIP: {
 	my $has_qemu = `which qemu-img 2>/dev/null`;
-	skip 'qemu-img not installed', 14 unless $has_qemu;
+	skip 'qemu-img not installed', 16 unless $has_qemu;
 
 	require App::FuguVM::Disk;
 	require App::FuguVM::DiskCache;
@@ -281,7 +382,7 @@ SKIP: {
 	# A stand-in for a freshly installed disk
 	my $installed = "$root/installed.qcow2";
 	system('qemu-img', 'create', '-f', 'qcow2', $installed, '64M') == 0
-	    or skip 'cannot create a test disk image', 14;
+	    or skip 'cannot create a test disk image', 16;
 	my $base = $cache->store($key, $installed,
 	    { root_password => 'from-the-image' });
 	ok(defined $base, 'a base image is available to restore from');
@@ -298,6 +399,8 @@ SKIP: {
 	ok($vm->_cache_restore($cache, $key), 'restore reports a cache hit');
 	ok($state->disk_exists, 'the working disk exists after a restore');
 	ok($state->is_installed, 'the restored VM is marked installed');
+	is($state->get_installed_net_device, 'e1000e',
+	    'and the restore records the network device model');
 	is($state->get_root_password, 'from-the-image',
 	    'the root password comes from the image, not a new install');
 	is($state->data->{cached_from}, $key,
@@ -917,6 +1020,17 @@ SKIP: {
 	like(($open->_network_args)[3],
 	    qr/hostfwd=tcp:0\.0\.0\.0:2299-:22/,
 	    'bind_address 0.0.0.0 reaches the hostfwd rule');
+
+	# The device model comes from the architecture table
+	is(($vm->_network_args)[1], 'e1000e,netdev=net0',
+	    'an arm64 guest takes the e1000e device');
+	my $amd64 = App::FuguVM::Guest->new(
+		config => { name => 'default', arch => 'amd64',
+		    bind_address => '127.0.0.1' },
+		state => $state,
+	);
+	is(($amd64->_network_args)[1], 'virtio-net-pci,netdev=net0',
+	    'an amd64 guest keeps the virtio device');
 }
 
 # The version gate

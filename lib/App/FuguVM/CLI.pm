@@ -24,6 +24,7 @@ use File::Spec ();
 use Fugu::CLI;
 use Fugu::File;
 use Fugu::Log;
+use App::FuguVM::Arch;
 use App::FuguVM::Config;
 use App::FuguVM::Disk;
 use App::FuguVM::Console;
@@ -1133,7 +1134,8 @@ sub _snapshot_restore ( $self, $cache, $name )
 	# Reseed what the disk embodies. The next 'fuguvm up' reconciles
 	# a checkout whose SSH key differs from the saved one.
 	my $meta = $found->{meta};
-	$state->mark_installed( $vm_config->{arch} );
+	$state->mark_installed( $vm_config->{arch},
+		App::FuguVM::Arch->new( $vm_config->{arch} )->net_device );
 	$state->set_root_password( $meta->{root_password} )
 	    if defined $meta->{root_password};
 	$state->mark_ssh_key_installed( $meta->{installed_ssh_pubkey} )
