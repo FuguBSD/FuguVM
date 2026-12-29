@@ -184,7 +184,12 @@ use_ok('App::FuguVM::Guest');
 
 	my $log = TestLog->new;
 	my $vm = App::FuguVM::Guest->new(
-		config => { name => 'default', arch => 'amd64' },
+		# The cache directory is private. A check that fails to
+		# stop up must not reach the cache of the operator.
+		config => {
+			name => 'default', arch => 'amd64',
+			cache_dir => "$root/cache",
+		},
 		state  => $state,
 		log    => $log,
 	);
@@ -224,7 +229,11 @@ use_ok('App::FuguVM::Guest');
 			$state->save;
 		}
 		return App::FuguVM::Guest->new(
-			config => { name => 'default', arch => $arch },
+			# The cache directory is private, as above
+			config => {
+				name => 'default', arch => $arch,
+				cache_dir => "$root/cache",
+			},
 			state  => $state,
 			log    => TestLog->new,
 		);
