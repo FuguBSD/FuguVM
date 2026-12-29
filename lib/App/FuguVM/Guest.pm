@@ -1347,8 +1347,27 @@ sub _stop_install_boot ($self)
 	return $clean_exit;
 }
 
-# QEMU startup
+# $self->_start_qemu($boot_image):
+#	Start QEMU, and return its PID, or undef. A start that fails
+#	on any path leaves no PID file and no port record: this is the
+#	one place that clears them, so no exit of _spawn_qemu can keep
+#	one. _taken_ports counts each port record, so a record of a
+#	failed start would hold its ports until a stop.
 sub _start_qemu ( $self, $boot_image = undef )
+{
+	my $pid = $self->_spawn_qemu($boot_image);
+	return $pid if defined $pid;
+
+	$self->{state}->clear_vm_pid;
+	$self->{state}->clear_runtime;
+
+	return;
+}
+
+# $self->_spawn_qemu($boot_image):
+#	Build the QEMU command, spawn it, and prove the start. Return
+#	the PID, or undef. _start_qemu is the only caller.
+sub _spawn_qemu ( $self, $boot_image = undef )
 {
 	my $config = $self->{config};
 	my $state  = $self->{state};
@@ -1427,14 +1446,11 @@ sub _start_qemu ( $self, $boot_image = undef )
 			return;
 		} );
 
-	# No live process in the wait is no start, and its records must
-	# go. A QEMU that refuses an argument can write its PID file
-	# and exit between two polls, so this path is a refused start
-	# also.
+	# No live process in the wait is no start. A QEMU that refuses
+	# an argument can write its PID file and exit between two
+	# polls, so this path is a refused start also.
 	unless ( defined $pid ) {
 		$self->_dump_qemu_log($log_file);
-		$state->clear_vm_pid;
-		$state->clear_runtime;
 		return;
 	}
 
@@ -1464,8 +1480,6 @@ sub _start_qemu ( $self, $boot_image = undef )
 		$state->mark_unclean_shutdown
 		    if Fugu::Process->is_alive($pid);
 		Fugu::Process->terminate( $pid, grace_period => 5 );
-		$state->clear_vm_pid;
-		$state->clear_runtime;
 		return;
 	}
 

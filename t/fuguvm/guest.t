@@ -601,6 +601,17 @@ SKIP: {
 		    'and its port record is gone');
 	}
 
+	# An exit before the spawn is a failed start also. An absent
+	# firmware is one, and its port record must go.
+	{
+		local *App::FuguVM::Guest::_find_efi_firmware = sub ($) { return };
+		$vm = $guest->();
+		is($vm->_start_qemu, undef,
+		    'a start with no firmware is no start');
+		is_deeply($state->get_runtime, {},
+		    'and its port record is gone');
+	}
+
 	# The end of the install boot. The state holds the running mark
 	# of that boot, so the method must record the end: a restart
 	# that fails must not read as an unclean shutdown.
