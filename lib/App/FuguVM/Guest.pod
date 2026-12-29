@@ -284,8 +284,9 @@ here, and an amd64 disk passes.
 A destroy does not repair an imported disk, because the tool restores
 the same C<base_disk> image from the cache. The message of the import
 mode therefore names the interface that the image must configure, and
-it names C<fuguvm cache clear>, which removes the write-once entry of
-the old image.
+it names C<fuguvm cache clear>. No command removes one entry, so that
+command removes the write-once entry of the old image with each other
+cached image and each mirror download, and the message says so.
 
 =head1 SHUTDOWN
 

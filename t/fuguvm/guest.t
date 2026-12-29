@@ -279,6 +279,8 @@ use_ok('App::FuguVM::Guest');
 	my $remedy = join("\n", @{ $imported->{log}{errors} });
 	like($remedy, qr/base_disk image must configure em0/,
 	    'the message names the interface that the image must configure');
+	like($remedy, qr/removes each cached image and each mirror download/,
+	    'the message says what the cache command removes');
 	like($remedy, qr/fuguvm cache clear/,
 	    'and the cache entry that holds the old image');
 	unlike($remedy, qr/to rebuild the VM/,
@@ -367,7 +369,7 @@ use_ok('App::FuguVM::Guest');
 # These are the parts of `up` that do not need a running QEMU.
 SKIP: {
 	my $has_qemu = `which qemu-img 2>/dev/null`;
-	skip 'qemu-img not installed', 15 unless $has_qemu;
+	skip 'qemu-img not installed', 16 unless $has_qemu;
 
 	require App::FuguVM::Disk;
 	require App::FuguVM::DiskCache;
@@ -380,7 +382,7 @@ SKIP: {
 	# A stand-in for a freshly installed disk
 	my $installed = "$root/installed.qcow2";
 	system('qemu-img', 'create', '-f', 'qcow2', $installed, '64M') == 0
-	    or skip 'cannot create a test disk image', 15;
+	    or skip 'cannot create a test disk image', 16;
 	my $base = $cache->store($key, $installed,
 	    { root_password => 'from-the-image' });
 	ok(defined $base, 'a base image is available to restore from');

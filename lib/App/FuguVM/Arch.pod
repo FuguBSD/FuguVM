@@ -17,8 +17,9 @@ App::FuguVM::Arch - the architecture table of the supported guests
 The module holds the architecture table and nothing else. Each entry
 maps one OpenBSD architecture name, C<amd64> or C<arm64>, to the QEMU
 binary, the machine type, the TCG CPU model, the network device
-model, the host machine names, and the firmware paths. The QEMU spellings, C<x86_64> and C<aarch64>,
-stay inside the table.
+model, the interface name of that device in the guest, the host
+machine names, and the firmware paths. The QEMU spellings, C<x86_64>
+and C<aarch64>, stay inside the table.
 
 The module uses core Perl only, and it loads no other module of the
 distribution.

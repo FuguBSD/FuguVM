@@ -1990,6 +1990,8 @@ sub _check_installed_disk ($self)
 			$self->_arch->net_interface );
 		$log->error(  "Correct the image. Then run 'fuguvm destroy',"
 			    . " 'fuguvm cache clear', and 'fuguvm up'." );
+		$log->error(  "'fuguvm cache clear' removes each cached image"
+			    . ' and each mirror download.' );
 		return 0;
 	}
 
