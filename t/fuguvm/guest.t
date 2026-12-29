@@ -636,7 +636,7 @@ SKIP: {
 		return App::FuguVM::Guest->new(
 			config => {
 				name => 'default', arch => 'arm64',
-				memory => 2048, cpus => 8,
+				memory => 16384, cpus => 8,
 				bind_address => '127.0.0.1',
 			},
 			state => $state,
@@ -653,13 +653,14 @@ SKIP: {
 	my $vm = $guest->();
 	is($vm->_start_qemu('/cache/miniroot.img'), $children[-1],
 	    'the install boot starts');
-	is($option->('-smp'), 2,
-	    'and the boot image reaches the processor arguments');
+	is_deeply([$option->('-m'), $option->('-smp')], [2048, 2],
+	    'and the boot image reaches the memory and processor arguments');
 	ok($state->data->{running}, 'a start with a greeting marks the run');
 
 	$vm = $guest->();
 	is($vm->_start_qemu, $children[-1], 'an installed boot starts');
-	is($option->('-smp'), 8, 'and it takes the cpus directive');
+	is_deeply([$option->('-m'), $option->('-smp')], [16384, 8],
+	    'and it takes the memory and cpus directives');
 
 	# The greeting proves the start. A QEMU that refuses its
 	# arguments can write the PID file first, on each boot.
